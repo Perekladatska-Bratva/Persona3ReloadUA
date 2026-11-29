@@ -868,13 +868,13 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
   </Dialog>
   <Dialog id="289" name="Item_121" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Монета, здобута з Тіні. Можна продати за низьку ціну.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Монета, здобута з тіні. Можна продати за низьку ціну.[n]]]></Page>
   </Dialog>
   <Dialog id="290" name="Item_122" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Монета, здобута з Тіні. Можна продати за помірну ціну.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Монета, здобута з тіні. Можна продати за помірну ціну.[n]]]></Page>
   </Dialog>
   <Dialog id="291" name="Item_123" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Монета, здобута з Тіні. Можна продати за високу ціну.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Монета, здобута з тіні. Можна продати за високу ціну.[n]]]></Page>
   </Dialog>
   <Dialog id="292" name="Item_124" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
@@ -1069,10 +1069,10 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
   </Dialog>
   <Dialog id="356" name="Item_164" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Посудина зі сяючою рідиною. Можна продати за низьку ціну.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Посудина з рідиною, що сяє. Можна продати за низьку ціну.[n]]]></Page>
   </Dialog>
   <Dialog id="357" name="Item_165" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Маленький уламок, що спалахує різними кольорами. Можна продати за низьку ціну.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Маленький уламок, що переливається різними кольорами. Можна продати за низьку ціну.[n]]]></Page>
   </Dialog>
   <Dialog id="358" name="Item_166" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
@@ -1087,7 +1087,7 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
   </Dialog>
   <Dialog id="362" name="Item_16A" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Семибарвний[n]самоцвіт, що тьмяно сяє. Можна продати за дуже високу ціну.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Семибарвний самоцвіт, що[n]тьмяно сяє. Можна продати за дуже високу ціну.[n]]]></Page>
   </Dialog>
   <Dialog id="363" name="Item_16B" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
@@ -1108,13 +1108,13 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Величезна сфера, схожа на очне яблуко. Можна продати за помірну ціну.[n]]]></Page>
   </Dialog>
   <Dialog id="369" name="Item_171" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Семи[n]барвний предмет, що мерехтить. Можна[n]продати за помірну ціну.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Семибарвний предмет,[n]що мерехтить. Можна[n]продати за помірну ціну.[n]]]></Page>
   </Dialog>
   <Dialog id="370" name="Item_172" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
   </Dialog>
   <Dialog id="371" name="Item_173" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Блискучий семи[n]барвний кристал. Можна[n]продати за дуже високу ціну.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Блискучий семибарвний кристал.[n]Можна продати за дуже високу ціну.[n]]]></Page>
   </Dialog>
   <Dialog id="372" name="Item_174" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
@@ -1123,7 +1123,7 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
   </Dialog>
   <Dialog id="374" name="Item_176" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Уламок стіни з викарбуваними концентричними колами. Можна продати за низьку ціну.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Уламок стіни з різьбленням у вигляді концентричних кіл. Можна продати за низьку ціну.[n]]]></Page>
   </Dialog>
   <Dialog id="375" name="Item_177" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Біла сталева колона, легка та міцна. Можна продати за низьку ціну.[n]]]></Page>
@@ -1222,7 +1222,7 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Міцна руда, у якій таїться сила Зіґфріда.[n]]]></Page>
   </Dialog>
   <Dialog id="407" name="Item_197" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Камінь із декоративною печаткою, у якому таїться сила Хорус.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Камінь із декоративною печаткою, у якому таїться сила Хоруса.[n]]]></Page>
   </Dialog>
   <Dialog id="408" name="Item_198" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
@@ -1249,7 +1249,7 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Зелений опуклий предмет, у якому таїться сила Мари.[n]]]></Page>
   </Dialog>
   <Dialog id="416" name="Item_1A0" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Пишна латаття, у якому таїться сила Лакшмі.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Пишне латаття, у якому таїться сила Лакшмі.[n]]]></Page>
   </Dialog>
   <Dialog id="417" name="Item_1A1" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Темно-сіра оболонка, у якій таїться сила Фуцунуші.[n]]]></Page>
@@ -1258,7 +1258,7 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Високоякісна очна пов'язка, у якій таїться сила Одіна.[n]]]></Page>
   </Dialog>
   <Dialog id="419" name="Item_1A3" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Вугільно-чорна шовкова тканина, у якій таїться сила Скатахи.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Вугільно-чорна шовкова тканина, у якій таїться сила Скатах.[n]]]></Page>
   </Dialog>
   <Dialog id="420" name="Item_1A4" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Незламні бинти, у яких таїться сила Аттіса.[n]]]></Page>
