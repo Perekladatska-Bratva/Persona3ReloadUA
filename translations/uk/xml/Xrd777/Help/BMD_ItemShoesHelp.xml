@@ -22,7 +22,7 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Чорні лофери простого дизайну.[n]]]></Page>
   </Dialog>
   <Dialog id="7" name="Item_007" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Виготовлено з чистого заліза.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Виготовлене з чистого заліза.[n]]]></Page>
   </Dialog>
   <Dialog id="8" name="Item_008" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Зручне взуття для футзалу.[n]]]></Page>
@@ -40,19 +40,19 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Повсякденні черевики на товстій підошві.[n]]]></Page>
   </Dialog>
   <Dialog id="13" name="Item_00D" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Ретро гети на високій підошві, що виглядають дещо брутально.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Високі ретро-ґета, що мають дещо брутальний вигляд.[n]]]></Page>
   </Dialog>
   <Dialog id="14" name="Item_00E" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Шкіряні чоботи з міцного матеріалу.[n]]]></Page>
   </Dialog>
   <Dialog id="15" name="Item_00F" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Взуття з одним рядом коліс, що дозволяє швидко пересуватися.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Взуття з одним рядом коліщаток, що дозволяє швидко пересуватися.[n]]]></Page>
   </Dialog>
   <Dialog id="16" name="Item_010" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Міцні військові черевики.[n]]]></Page>
   </Dialog>
   <Dialog id="17" name="Item_011" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Механізовані гети, виготовлені за допомогою передових технологій.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Механізовані ґета, виготовлені за допомогою передових технологій.[n]]]></Page>
   </Dialog>
   <Dialog id="18" name="Item_012" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Надзвичайно вишукані колготки з леопардовим принтом.[n]]]></Page>
@@ -76,7 +76,7 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Чорні табі ніндзя, що підвищують спритність.[n]]]></Page>
   </Dialog>
   <Dialog id="25" name="Item_019" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Величні табі, що підвищують силу атаки та ймовірність критичного удару.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Величні табі, що підвищують силу атаки та шанс критичного удару.[n]]]></Page>
   </Dialog>
   <Dialog id="26" name="Item_01A" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Взуття з прикріпленими голками. Удар такими завдає сильного болю.[n]]]></Page>
@@ -97,7 +97,7 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Легкі туфлі на підборах, комфортні для носіння.[n]]]></Page>
   </Dialog>
   <Dialog id="32" name="Item_020" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Радіокеровані гети. Атака зростає під час заміни.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Радіокеровані ґета. Атака зростає під час заміни.[n]]]></Page>
   </Dialog>
   <Dialog id="33" name="Item_021" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Взуття з гострими шипами. Поводитися обережно.[n]]]></Page>
@@ -139,7 +139,7 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Прикрашене взуття, що значно знижує точність ворожих атак по носію.[n]]]></Page>
   </Dialog>
   <Dialog id="46" name="Item_02E" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Стимулює біологічно активні точки. Може боліти, якщо здоров'я не в порядку.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Стимулює акупунктурні точки. Може спричиняти біль у разі проблем зі здоров’ям.[n]]]></Page>
   </Dialog>
   <Dialog id="47" name="Item_02F" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Підбори, що не ковзають навіть на льоду. Під час носіння відчувається легкий холод.[n]]]></Page>
@@ -169,7 +169,7 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Таємничі чоботи, що приносять власнику вдачу.[n]]]></Page>
   </Dialog>
   <Dialog id="56" name="Item_038" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Взуття, що дозволяє витримати темну смертельну атаку із залишковим 1 ОЗ.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Взуття, що дозволяє витримати одну смертельну атаку темряви з 1 ОЗ.[n]]]></Page>
   </Dialog>
   <Dialog id="57" name="Item_039" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Легкий і міцний захист для ніг.[n]]]></Page>
@@ -184,16 +184,16 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Футуристичне взуття, що пробуджує внутрішню дитину.[n]]]></Page>
   </Dialog>
   <Dialog id="61" name="Item_03D" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Взуття зі значком диявола. Відновлює ОД під час заміни.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Взуття із символом диявола. Відновлює ОД під час заміни.[n]]]></Page>
   </Dialog>
   <Dialog id="62" name="Item_03E" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Легкі чоботи, які відновлюють ОД союзнику під час заміни.[n]]]></Page>
   </Dialog>
   <Dialog id="63" name="Item_03F" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Гети невідомого походження. Посилюють здібності носія.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Ґета невідомого походження. Посилюють здібності носія.[n]]]></Page>
   </Dialog>
   <Dialog id="64" name="Item_040" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Туфлі на підборах, які колись належали колишньому янголу.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Туфлі на підборах, які належали колишньому янголу.[n]]]></Page>
   </Dialog>
   <Dialog id="65" name="Item_041" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Взуття, що настільки підвищує спритність, що лишає по собі залишковий слід.[n]]]></Page>
@@ -217,61 +217,61 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
   </Dialog>
   <Dialog id="72" name="Item_048" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Виготовлено з вуглецевих матеріалів.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Виготовлене з вуглецевих матеріалів.[n]]]></Page>
   </Dialog>
   <Dialog id="73" name="Item_049" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Зручне для повсякденного життя.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Зручне для повсякденного життя.[n]]]></Page>
   </Dialog>
   <Dialog id="74" name="Item_04A" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Вирізняється високою міцністю та термостійкістю.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Вирізняється високою міцністю та термостійкістю.[n]]]></Page>
   </Dialog>
   <Dialog id="75" name="Item_04B" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Містить потужну електромагнітну енергію.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Містить потужну електромагнітну енергію.[n]]]></Page>
   </Dialog>
   <Dialog id="76" name="Item_04C" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Стійке до корозії.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Стійке до корозії.[n]]]></Page>
   </Dialog>
   <Dialog id="77" name="Item_04D" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Сплетене зі спеціальних волокон.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Сплетене зі спеціальних волокон.[n]]]></Page>
   </Dialog>
   <Dialog id="78" name="Item_04E" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Міцне та легке.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Міцне та легке.[n]]]></Page>
   </Dialog>
   <Dialog id="79" name="Item_04F" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Виготовлено з витонченого чорного сплаву.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Виготовлено з витонченого чорного сплаву.[n]]]></Page>
   </Dialog>
   <Dialog id="80" name="Item_050" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Високостійке до зношування.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Високостійке до зношування.[n]]]></Page>
   </Dialog>
   <Dialog id="81" name="Item_051" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Надзвичайно стійке до корозії.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Надзвичайно стійке до корозії.[n]]]></Page>
   </Dialog>
   <Dialog id="82" name="Item_052" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Створене за образом бога-звіра.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Створене за образом бога-звіра.[n]]]></Page>
   </Dialog>
   <Dialog id="83" name="Item_053" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Експериментальна модель, що використовується в тестовому режимі.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Експериментальна модель, що використовується в тестовому режимі.[n]]]></Page>
   </Dialog>
   <Dialog id="84" name="Item_054" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Виготовлено за спеціальними технологіями.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Виготовлене за спеціальними технологіями.[n]]]></Page>
   </Dialog>
   <Dialog id="85" name="Item_055" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Має ізоляцію від електрики.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Має ізоляцію від електрики.[n]]]></Page>
   </Dialog>
   <Dialog id="86" name="Item_056" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Трохи відновлює ОЗ під час бою.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Трохи відновлює ОЗ під час бою.[n]]]></Page>
   </Dialog>
   <Dialog id="87" name="Item_057" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Оснащене системою рекуперації відпрацьованого тепла.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Оснащене системою рекуперації відпрацьованого тепла.[n]]]></Page>
   </Dialog>
   <Dialog id="88" name="Item_058" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Випромінює янгольську божественність.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Випромінює янгольську божественність.[n]]]></Page>
   </Dialog>
   <Dialog id="89" name="Item_059" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Усі робочі характеристики покращено.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Усі робочі характеристики покращено.[n]]]></Page>
   </Dialog>
   <Dialog id="90" name="Item_05A" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг для Аїґіс. Практичне використання було визнано забороненим.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Спорядження для ніг Аїґіс. Практичне використання було визнано забороненим.[n]]]></Page>
   </Dialog>
   <Dialog id="91" name="Item_05B" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
