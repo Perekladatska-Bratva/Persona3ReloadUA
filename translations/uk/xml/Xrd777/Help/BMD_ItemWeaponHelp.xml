@@ -10,10 +10,10 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Традиційний японський меч. Для {f 4 2}.[n]]]></Page>
   </Dialog>
   <Dialog id="3" name="Item_003" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Вигнутий, простий у використанні меч. Для {f 4 2}.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Зручний у користуванні вигнутий меч. Для {f 4 2}.[n]]]></Page>
   </Dialog>
   <Dialog id="4" name="Item_004" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Короткий меч, призначений для колючих ударів. Для {f 4 2}.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Короткий меч, призначений для пронизливих ударів. Для {f 4 2}.[n]]]></Page>
   </Dialog>
   <Dialog id="5" name="Item_005" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Довгий меч, яким, за переказами, вбивали стародавніх демонів. Для {f 4 2}.[n]]]></Page>
@@ -55,7 +55,7 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Гострий меч із дзеркальним поліруванням. Для {f 4 2}.[n]]]></Page>
   </Dialog>
   <Dialog id="18" name="Item_012" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Японський меч, переданий родом Тайра. Для {f 4 2}.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Японський меч, переданий кланом Тайра. Для {f 4 2}.[n]]]></Page>
   </Dialog>
   <Dialog id="19" name="Item_013" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Масивний меч, благословенний богом сили. Для {f 4 2}.[n]]]></Page>
@@ -70,7 +70,7 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Західний меч із гострим кінчиком. Для {f 4 2}.[n]]]></Page>
   </Dialog>
   <Dialog id="23" name="Item_017" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Священний меч, улюблений легендарним королем-лицарем. Для {f 4 2}.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Священний меч, уподобаний легендарним королем-лицарем. Для {f 4 2}.[n]]]></Page>
   </Dialog>
   <Dialog id="24" name="Item_018" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Червонувато-золотий меч, що долає будь-який опір. Для {f 4 2}.[n]]]></Page>
@@ -100,13 +100,13 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Західний меч, знайдений усередині величного дерева. Для {f 4 2}.[n]]]></Page>
   </Dialog>
   <Dialog id="33" name="Item_021" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Довгий меч, який є майже прозорим. Для {f 4 2}.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Довгий майже прозорий меч. Для {f 4 2}.[n]]]></Page>
   </Dialog>
   <Dialog id="34" name="Item_022" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Короткий меч, просочений отрутою. Для {f 4 2}.[n]]]></Page>
   </Dialog>
   <Dialog id="35" name="Item_023" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Короткий меч, чий удар приносить лихо. Для {f 4 2}.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Короткий меч, помах якого несе лихо. Для {f 4 2}.[n]]]></Page>
   </Dialog>
   <Dialog id="36" name="Item_024" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Довгий лук для практики стрільби, простий у використанні для новачків.[n]]]></Page>
