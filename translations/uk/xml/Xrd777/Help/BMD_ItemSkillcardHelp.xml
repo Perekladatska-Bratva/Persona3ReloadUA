@@ -91,67 +91,67 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Коуха: шкода світлом 1 ворогу.[n]]]></Page>
   </Dialog>
   <Dialog id="30" name="Item_01E" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Коуґа: світла шкода 1 ворогу.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Коуґа: світлова шкода 1 ворогу.[n]]]></Page>
   </Dialog>
   <Dialog id="31" name="Item_01F" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Коуґаон: світла шкода 1 ворогу.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Коуґаон: світлова шкода 1 ворогу.[n]]]></Page>
   </Dialog>
   <Dialog id="32" name="Item_020" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Макоуха: світла шкода всім ворогам.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Макоуха: світлова шкода всім ворогам.[n]]]></Page>
   </Dialog>
   <Dialog id="33" name="Item_021" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Макоуґа: світла шкода всім ворогам.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Макоуґа: світлова шкода всім ворогам.[n]]]></Page>
   </Dialog>
   <Dialog id="34" name="Item_022" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Макоуґаон: світла шкода всім ворогам.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Макоуґаон: світлова шкода всім ворогам.[n]]]></Page>
   </Dialog>
   <Dialog id="35" name="Item_023" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Божий суд: зменшує ОЗ 1 ворога вдвічі.[n]]]></Page>
   </Dialog>
   <Dialog id="36" name="Item_024" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Хама: світла смертельна атака для 1 ворога.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Хама: світлова смертельна атака для 1 ворога.[n]]]></Page>
   </Dialog>
   <Dialog id="37" name="Item_025" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Махама: світла смертельна атака для всіх ворогів.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Махама: світлова смертельна атака для всіх ворогів.[n]]]></Page>
   </Dialog>
   <Dialog id="38" name="Item_026" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Хамаон: світла смертельна атака для 1 ворога.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Хамаон: світлова смертельна атака для 1 ворога.[n]]]></Page>
   </Dialog>
   <Dialog id="39" name="Item_027" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Махамаона: світла смертельна атака для всіх ворогів.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Махамаона: світлова смертельна атака для всіх ворогів.[n]]]></Page>
   </Dialog>
   <Dialog id="40" name="Item_028" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Еіха: темна шкода 1 ворогу.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Еіха: шкода темрявою 1 ворогу.[n]]]></Page>
   </Dialog>
   <Dialog id="41" name="Item_029" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Еіґа: темна шкода 1 ворогу.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Еіґа: шкода темрявою 1 ворогу.[n]]]></Page>
   </Dialog>
   <Dialog id="42" name="Item_02A" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Еіґаон: темна шкода 1 ворогу.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Еіґаон: шкода темрявою 1 ворогу.[n]]]></Page>
   </Dialog>
   <Dialog id="43" name="Item_02B" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Маеіха: темна шкода всім ворогам.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Маеіха: шкода темрявою всім ворогам.[n]]]></Page>
   </Dialog>
   <Dialog id="44" name="Item_02C" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Маеіґа: темна шкода всім ворогам.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Маеіґа: шкода темрявою всім ворогам.[n]]]></Page>
   </Dialog>
   <Dialog id="45" name="Item_02D" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Маеіґаон: темна шкода всім ворогам.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Маеіґаон: шкода темрявою всім ворогам.[n]]]></Page>
   </Dialog>
   <Dialog id="46" name="Item_02E" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Демонічний указ: зменшує ОЗ 1 ворога вдвічі.[n]]]></Page>
   </Dialog>
   <Dialog id="47" name="Item_02F" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Мудо: темна смертельна атака для 1 ворога.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Мудо: смертельна атака темрявою для 1 ворога.[n]]]></Page>
   </Dialog>
   <Dialog id="48" name="Item_030" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Мамудо: темна смертельна атака для всіх ворогів.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Мамудо: смертельна атака темрявою для всіх ворогів.[n]]]></Page>
   </Dialog>
   <Dialog id="49" name="Item_031" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Мудоон: темна смертельна атака для 1 ворога.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Мудоон: смертельна атака темрявою для 1 ворога.[n]]]></Page>
   </Dialog>
   <Dialog id="50" name="Item_032" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Мамудоон: темна смертельна атака для всіх ворогів.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Мамудоон: смертельна атака темрявою для всіх ворогів.[n]]]></Page>
   </Dialog>
   <Dialog id="51" name="Item_033" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Марін Карін: зачаровує 1 ворога.[n]]]></Page>
@@ -361,10 +361,10 @@
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}未使用[cr][n]]]></Page>
   </Dialog>
   <Dialog id="120" name="Item_078" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Крапля Амріти: зцілює статусні недуги 1 союзнику.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Краплю Амріти: зцілює статусні недуги 1 союзнику.[n]]]></Page>
   </Dialog>
   <Dialog id="121" name="Item_079" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Крапля Амріти: зцілює статусні недуги всім союзникам.[n]]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Душ Амріти: зцілює статусні недуги всім союзникам.[n]]]></Page>
   </Dialog>
   <Dialog id="122" name="Item_07A" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Карта вмінь, що дарує Рікарм: оживляє 1 союзника з 50% ОЗ.[n]]]></Page>
