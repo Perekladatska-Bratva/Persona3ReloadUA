@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - l10n_main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-xml:
+    name: Validate XML & Crowdin config
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate XML files and crowdin.yml
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = Path(".")
+          summary_lines = [
+              "### XML Validation Summary",
+              "",
+              "| Directory | Files | Status |",
+              "|---|---:|---|",
+          ]
+          errors = []
+
+          for rel in ("translations/uk/xml", "translations/uk/dt_xml", "xml", "dt_xml"):
+              folder = root / rel
+              if not folder.exists():
+                  summary_lines.append(f"| `{rel}` | 0 | Missing |")
+                  errors.append(f"Missing directory: {rel}")
+                  continue
+              files = sorted(folder.rglob("*.xml"))
+              if not files:
+                  summary_lines.append(f"| `{rel}` | 0 | Empty |")
+                  errors.append(f"No XML files found in {rel}")
+                  continue
+              dir_errors = 0
+              for path in files:
+                  try:
+                      tree = ET.parse(path)
+                      if rel.endswith("dt_xml"):
+                          for elem in tree.getroot().iter("String"):
+                              if elem.find("Source") is None or elem.find("Translation") is None:
+                                  errors.append(f"Missing Source/Translation in {path}")
+                                  dir_errors += 1
+                                  break
+                  except ET.ParseError as exc:
+                      errors.append(f"Invalid XML: {path}: {exc}")
+                      dir_errors += 1
+              status = "OK" if dir_errors == 0 else f"Failed ({dir_errors})"
+              summary_lines.append(f"| `{rel}` | {len(files)} | {status} |")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(summary_lines) + "\n")
+
+          if errors:
+              for err in errors[:50]:
+                  print(f"::error::{err}", file=sys.stderr)
+              if len(errors) > 50:
+                  print(f"... and {len(errors) - 50} more errors", file=sys.stderr)
+              sys.exit(1)
+
+          print("All XML files validated successfully.")
+          PY
+
+      - name: Validate crowdin.yml syntax
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 -c "import yaml; yaml.safe_load(open('crowdin.yml', encoding='utf-8')); print('crowdin.yml OK')"
+
+  python-tests:
+    name: Python tests & shell syntax
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Check Linux shell script syntax
+        run: bash -n dev/scripts/linux/*.sh
+
+  build-dt-tool:
+    name: Build P3RDtTool (.NET 8)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Build P3RDtTool.Linux.csproj
+        run: dotnet build dev/instruments/P3RDtTool/P3RDtTool.Linux.csproj -c Release
