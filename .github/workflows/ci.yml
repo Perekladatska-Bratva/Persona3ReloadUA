@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate XML files and crowdin.yml
+      - name: Validate XML files
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -90,8 +90,8 @@ jobs:
           python3 -m pip install --quiet pyyaml
           python3 -c "import yaml; yaml.safe_load(open('crowdin.yml', encoding='utf-8')); print('crowdin.yml OK')"
 
-  python-tests:
-    name: Python tests & shell syntax
+  tests-and-tools:
+    name: Build P3RDtTool, run tests & shell syntax
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -102,23 +102,19 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run unit tests
-        run: python3 -m unittest discover -s tests -p "test_*.py" -v
-
-      - name: Check Linux shell script syntax
-        run: bash -n dev/scripts/linux/*.sh
-
-  build-dt-tool:
-    name: Build P3RDtTool (.NET 8)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Install Python test dependencies
+        run: python3 -m pip install --quiet pillow
 
       - name: Set up .NET 8
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
 
-      - name: Build P3RDtTool.Linux.csproj
-        run: dotnet build dev/instruments/P3RDtTool/P3RDtTool.Linux.csproj -c Release
+      - name: Build P3RDtTool for Linux
+        run: ./dev/scripts/linux/build_dt_tool.sh
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Check Linux shell script syntax
+        run: bash -n dev/scripts/linux/*.sh
