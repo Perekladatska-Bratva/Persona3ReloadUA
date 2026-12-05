@@ -51,9 +51,25 @@ class LocalEnv(unittest.TestCase):
                 staging_dir({'P3R_STAGING': '/tmp/x'}, root)
             with self.assertRaises(ValueError):
                 staging_dir({'P3R_STAGING': str(root / 'build/../mod')}, root)
-            self.assertEqual(staging_dir({}, root), root / 'build/staging')
+            r = root.resolve()
+            self.assertEqual(staging_dir({}, root), r / 'build/staging')
             self.assertEqual(staging_dir({'P3R_STAGING': str(root / 'build/alt')}, root),
-                             root / 'build/alt')
+                             r / 'build/alt')
+            self.assertEqual(staging_dir({'P3R_STAGING': 'build/x'}, root), r / 'build/x')
+
+    def test_staging_symlink_escape_rejected(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as out:
+            root = Path(d)
+            (root / 'build').mkdir()
+            try:
+                (root / 'build/link').symlink_to(out, target_is_directory=True)
+            except OSError:
+                self.skipTest('symlinks unavailable')
+            with self.assertRaises(ValueError):
+                staging_dir({'P3R_STAGING': str(root / 'build/link')}, root)
+
+    def test_closing_quote_ends_value_and_trailing_comment_ignored(self):
+        self.assertEqual(parse_env_file('A="x" # c\nB=\'y z\' tail\n'), {'A': 'x', 'B': 'y z'})
 
     def test_constants(self):
         self.assertEqual(paths.ROOT, ROOT)

@@ -38,8 +38,8 @@ def parse_env_file(text: str) -> Dict[str, str]:
         key, value = key.strip(), value.strip()
         if not key:
             continue
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
-            value = value[1:-1]
+        if value[:1] in ('"', "'") and value.find(value[0], 1) != -1:
+            value = value[1:value.find(value[0], 1)]
         else:
             for i, ch in enumerate(value):
                 if ch == '#' and i > 0 and value[i - 1] in ' \t':

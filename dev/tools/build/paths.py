@@ -16,9 +16,9 @@ def staging_dir(environ: Optional[Mapping[str, str]] = None, root: Path = ROOT) 
     """
     root = Path(root)
     override = (environ or {}).get('P3R_STAGING')
-    candidate = Path(override) if override else root / 'build' / 'staging'
+    candidate = root / (override or 'build/staging')  # відносний шлях - від root
     build = (root / 'build').resolve()
     resolved = candidate.resolve()
     if resolved == build or build not in resolved.parents:
         raise ValueError(f'P3R_STAGING має бути всередині {build}: {candidate}')
-    return candidate
+    return resolved
