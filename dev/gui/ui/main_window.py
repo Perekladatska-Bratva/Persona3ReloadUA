@@ -3,6 +3,7 @@
 Точки розширення для наступних задач:
   * `set_texture_tab(widget)` (Task 10) і `set_build_tab(widget)` (Task 11) замінюють заглушки;
   * `attach_runner(runner)` — рядки процесу йдуть у журнал, вікно знає про активні процеси;
+  * `close_pending` / `closePendingChanged(bool)` — вікно чекає завершення процесу, щоб закритися;
   * `run_parking(fn, callback)` — єдиний шлях запуску операцій `core.parking` (по одній за раз;
     сигнал `parkingBusyChanged(bool)` — щоб вкладки вимикали свої кнопки);
   * `set_texture_count(n)`, `refresh_uncommitted()`, `refresh_parking()`, `set_progress()`,
@@ -45,6 +46,7 @@ def _placeholder(text: str) -> QWidget:
 
 class MainWindow(QMainWindow):
     parkingBusyChanged = Signal(bool)
+    closePendingChanged = Signal(bool)
 
     def __init__(self, root, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -167,8 +169,18 @@ class MainWindow(QMainWindow):
 
     def _on_runner_finished(self, _code: int) -> None:
         if self._close_pending and not any(r.is_running() for r in self._runners):
-            self._close_pending = False
+            self._set_close_pending(False)
             self.close()
+
+    @property
+    def close_pending(self) -> bool:
+        """Користувач закриває вікно й чекає завершення процесу: нові дії не запускати."""
+        return self._close_pending
+
+    def _set_close_pending(self, value: bool) -> None:
+        if self._close_pending != value:
+            self._close_pending = value
+            self.closePendingChanged.emit(value)
 
     # --- рядок стану ---------------------------------------------------------------------
     def set_texture_count(self, count: Optional[int]) -> None:
@@ -288,7 +300,7 @@ class MainWindow(QMainWindow):
                 if answer != QMessageBox.StandardButton.Yes:
                     event.ignore()
                     return
-                self._close_pending = True
+                self._set_close_pending(True)
                 self.set_status_text('Зупиняю процес… Вікно закриється після його завершення.')
                 for r in running:
                     r.cancel()

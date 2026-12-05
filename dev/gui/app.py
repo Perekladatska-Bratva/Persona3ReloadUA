@@ -21,11 +21,13 @@ def main() -> int:
         return 1
     from ui import style
     from ui.main_window import MainWindow
+    from ui.texture_tab import TextureTab
 
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName('Persona3ReloadUA')
     style.apply(app)
     window = MainWindow(ROOT)
+    window.set_texture_tab(TextureTab(window))
     window.show()
     return app.exec()
 
