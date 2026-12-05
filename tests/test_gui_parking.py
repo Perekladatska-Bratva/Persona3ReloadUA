@@ -1,6 +1,7 @@
 import errno
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -14,9 +15,13 @@ from core import parking  # noqa: E402
 _real_replace = os.replace
 
 
+def _is_tmp(src):
+    return re.search(r'\.p3rua-part(-\d+)?$', str(src)) is not None
+
+
 def _exdev_replace(src, dst, *a, **k):
     """Імітує інший диск для переміщення файлів (не для службових .tmp/.part)."""
-    if str(src).endswith(('.tmp', '.part')):
+    if str(src).endswith('.tmp') or _is_tmp(src):
         return _real_replace(src, dst, *a, **k)
     raise OSError(errno.EXDEV, 'Invalid cross-device link')
 
@@ -175,6 +180,20 @@ class ParkingTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             parking.install_full(self.root, self.mods, self.mod)
 
+    def test_user_part_files_survive_roundtrip(self):
+        files = {'a.pak': b'AAA', 'Mod.zip.part': b'USERDATA', 'a.pak.p3rua-part': b'X'}
+        for rel, d in files.items():
+            (self.mods / rel).write_bytes(d)
+        for patch in (None, _exdev_replace):
+            if patch:
+                with mock.patch('os.replace', patch):
+                    parking.install_test(self.root, self.mods, self.mod)
+                    parking.remove_test(self.root)
+            else:
+                parking.install_test(self.root, self.mods, self.mod)
+                parking.remove_test(self.root)
+            self.assertEqual(self._snapshot(), files)
+
     def test_corrupt_state_gives_clear_error(self):
         sp = self.root / 'workspace/parked-mod/state.json'
         sp.parent.mkdir(parents=True)
@@ -206,6 +225,11 @@ SCENARIOS = {
     'plain': lambda mod: {'a.pak': b'AAA', 'sub/c.ucas': b'CCC'},
     'same_name_diff': lambda mod: {'a.pak': b'AAA', parking.MOD_NAMES[0]: b'OLD0',
                                    'sub/' + parking.MOD_NAMES[1]: b'OLD1'},
+    'user_part_files': lambda mod: {'a.pak': b'AAA', 'Mod.zip.part': b'USERDATA',
+                                    'a.pak.part': b'P1', 'sub/b.pak.p3rua-part': b'PATH',
+                                    'a.pak.p3rua-part': b'PATH2',
+                                    parking.MOD_NAMES[0] + '.part': b'P2',
+                                    parking.MOD_NAMES[0] + '.p3rua-part': b'P3'},
     'same_name_identical': lambda mod: {n: (mod / n).read_bytes() for n in parking.MOD_NAMES}
                                        | {'sub/x.pak': b'X'},
 }
@@ -242,7 +266,7 @@ class CrashMatrixTests(unittest.TestCase):
 
         def replace(src, dst, *a, **k):
             tick()
-            if exdev and not str(src).endswith(('.tmp', '.part')):
+            if exdev and not (str(src).endswith('.tmp') or _is_tmp(src)):
                 raise OSError(errno.EXDEV, 'xdev')
             return _real_replace(src, dst, *a, **k)
 

@@ -13,8 +13,8 @@
     rel не було в `parked`, або валідна (за SHA-256) запаркована копія є в park_dir;
   * `~mods/rel` відсутній -> повертаємо з park_dir (копія має збігатися за SHA-256);
   * будь-що інше -> RuntimeError, жодних змін.
-Усі перевірки виконуються до першої зміни. Недокопійовані `*.part` прибираються
-першими. Копіювання на інший диск: `.part` -> SHA-256 -> os.replace -> видалення
+Усі перевірки виконуються до першої зміни. Недокопійовані тимчасові файли `*.p3rua-part` прибираються
+першими (але ніколи не файли з `parked`). Копіювання на інший диск: `.part` -> SHA-256 -> os.replace -> видалення
 джерела, тож у кожен момент хоча б одна повна копія існує.
 """
 from __future__ import annotations
@@ -23,11 +23,15 @@ import errno
 import hashlib
 import json
 import os
+import re
 import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 
+PART = '.p3rua-part'
+_PART_RE = re.compile(r'^(?P<base>.+)' + re.escape(PART) + r'(?:-\d+)?$')
+_RESERVED: set = set()  # шляхи файлів користувача/тесту: тимчасові імена їх не займають
 MOD_NAMES = tuple(f'pakchunk999-Ukrainian_P.{e}' for e in ('pak', 'utoc', 'ucas'))
 
 
@@ -85,7 +89,11 @@ def mods_listing(mods_dir) -> List[str]:
 def _copy_verified(src: Path, dst: Path, expected: Optional[str] = None) -> str:
     """Копія через `.part` з перевіркою SHA-256; повертає хеш."""
     dst.parent.mkdir(parents=True, exist_ok=True)
-    part = dst.with_name(dst.name + '.part')
+    part = dst.with_name(dst.name + PART)
+    n = 1
+    while part.exists() or part in _RESERVED:  # не чіпаємо чужі файли з подібною назвою
+        n += 1
+        part = dst.with_name(f'{dst.name}{PART}-{n}')
     shutil.copy2(src, part)
     want = expected or _sha256(src)
     if _sha256(part) != want:
@@ -110,6 +118,13 @@ def _move(src, dst) -> None:
             raise
         _copy_verified(src, dst)
         src.unlink()
+
+
+def _reserve(st: dict) -> None:
+    _RESERVED.clear()
+    for item in st['parked'] + st['test']:
+        _RESERVED.add(Path(st['mods_dir']) / item['rel'])
+        _RESERVED.add(Path(st['park_dir']) / item['rel'])
 
 
 def _unlink_quiet(p: Path) -> None:
@@ -165,10 +180,14 @@ def install_test(root, mods_dir: Path, mod_dir: Path) -> dict:
                 'parked': parked, 'test': test}
     park_dir.mkdir(parents=True, exist_ok=True)
     _write_state(root, st)
-    for item in parked:
-        _move(mods_dir / item['rel'], park_dir / item['rel'])
-    for item in test:
-        _copy_verified(mod_dir / item['rel'], mods_dir / item['rel'], item['sha256'])
+    _reserve(st)
+    try:
+        for item in parked:
+            _move(mods_dir / item['rel'], park_dir / item['rel'])
+        for item in test:
+            _copy_verified(mod_dir / item['rel'], mods_dir / item['rel'], item['sha256'])
+    finally:
+        _RESERVED.clear()
     st['phase'] = 'installed'
     _write_state(root, st)
     return st
@@ -178,14 +197,36 @@ def remove_test(root) -> None:
     st = state(root)
     if st is None:
         raise RuntimeError('Немає встановленого тесту, який треба прибрати.')
+    _reserve(st)
+    try:
+        _remove_test(root, st)
+    finally:
+        _RESERVED.clear()
+
+
+def _remove_test(root, st: dict) -> None:
     mods_dir, park_dir = Path(st['mods_dir']), Path(st['park_dir'])
 
-    # 0. недокопійовані .part (наші власні артефакти)
-    for item in st['parked'] + st['test']:
-        _unlink_quiet(mods_dir / (item['rel'] + '.part'))
-    if park_dir.is_dir():
-        for p in park_dir.rglob('*.part'):
+    # 0. недокопійовані тимчасові файли (лише наш суфікс; ніколи не rel із parked)
+    protected = {i['rel'] for i in st['parked']}
+    known = protected | {i['rel'] for i in st['test']}
+
+    def sweep(base: Path, only_known: bool):
+        if not base.is_dir():
+            return
+        for p in list(base.rglob('*')):
+            m = _PART_RE.match(p.name)
+            if not m or not p.is_file() or p.is_symlink():
+                continue
+            rel = p.relative_to(base).as_posix()
+            if rel in protected:
+                continue
+            if only_known and p.with_name(m.group('base')).relative_to(base).as_posix() not in known:
+                continue
             _unlink_quiet(p)
+
+    sweep(mods_dir, True)
+    sweep(park_dir, False)
 
     # 1. план за станом диска (без змін)
     parked = {i['rel']: i['sha256'] for i in st['parked']}
