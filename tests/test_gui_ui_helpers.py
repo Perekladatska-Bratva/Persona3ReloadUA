@@ -134,5 +134,78 @@ class ChildEnvTests(unittest.TestCase):
         self.assertEqual(env['PYTHONIOENCODING'], 'utf-8')
 
 
+DEFAULTS = {'GAME_PAKS': '/home/u/Paks', 'RETOC': '/r/dev/tools/iostore/bin/retoc',
+            'FONT_PAK': '/r/dev/tools/iostore/fonts.pak'}
+
+
+class SettingsFormTests(unittest.TestCase):
+    def test_keys_match_core(self):
+        from core import settings
+        self.assertEqual(helpers.SETTINGS_KEYS, settings.KEYS)
+
+    def test_initial_values_from_file_and_defaults(self):
+        v = helpers.initial_form_values({'GAME_PAKS': '/g/Paks'}, DEFAULTS)
+        self.assertEqual(v, {'GAME_PAKS': '/g/Paks', 'RETOC': DEFAULTS['RETOC'],
+                             'FONT_PAK': DEFAULTS['FONT_PAK'], 'MODS_DIR': '/g/Paks/~mods'})
+        v = helpers.initial_form_values({'RETOC': '', 'MODS_DIR': '/m'}, DEFAULTS)
+        self.assertEqual(v['RETOC'], '')
+        self.assertEqual(v['MODS_DIR'], '/m')
+
+    def test_env_overridden(self):
+        self.assertEqual(helpers.env_overridden({'RETOC': '', 'MODS_DIR': '', 'X': '1'}), ['RETOC'])
+        self.assertEqual(helpers.env_overridden({'MODS_DIR': '/m', 'FONT_PAK': 'f'}),
+                         ['FONT_PAK', 'MODS_DIR'])
+
+    def test_unchanged_form_writes_nothing(self):
+        file_vals = {'GAME_PAKS': '/g/Paks'}
+        initial = helpers.initial_form_values(file_vals, DEFAULTS)
+        self.assertEqual(helpers.settings_updates(dict(initial), initial, file_vals, DEFAULTS,
+                                                  {'RETOC': '/env/retoc'}), {})
+
+    def test_env_overridden_key_never_written(self):
+        file_vals = {}
+        initial = helpers.initial_form_values(file_vals, DEFAULTS)
+        form = dict(initial, RETOC='/typed/retoc')
+        self.assertEqual(helpers.settings_updates(form, initial, file_vals, DEFAULTS,
+                                                  {'RETOC': '/env/retoc'}), {})
+
+    def test_changed_values_written(self):
+        file_vals = {'GAME_PAKS': '/g/Paks'}
+        initial = helpers.initial_form_values(file_vals, DEFAULTS)
+        form = dict(initial, GAME_PAKS='/new/Paks', FONT_PAK='/f.pak')
+        self.assertEqual(helpers.settings_updates(form, initial, file_vals, DEFAULTS, {}),
+                         {'GAME_PAKS': '/new/Paks', 'FONT_PAK': '/f.pak'})
+
+    def test_mods_dir_following_game_paks_not_frozen(self):
+        file_vals = {'GAME_PAKS': '/g/Paks'}
+        initial = helpers.initial_form_values(file_vals, DEFAULTS)
+        # поле MODS_DIR оновилось автоматично (або не чіпалося) -> не пишемо
+        for mods in ('/new/Paks/~mods', '/g/Paks/~mods'):
+            form = dict(initial, GAME_PAKS='/new/Paks', MODS_DIR=mods)
+            self.assertEqual(helpers.settings_updates(form, initial, file_vals, DEFAULTS, {}),
+                             {'GAME_PAKS': '/new/Paks'})
+        form = dict(initial, MODS_DIR='/other/~mods')
+        self.assertEqual(helpers.settings_updates(form, initial, file_vals, DEFAULTS, {}),
+                         {'MODS_DIR': '/other/~mods'})
+
+    def test_value_equal_to_default_not_written(self):
+        initial = helpers.initial_form_values({'RETOC': '/x'}, DEFAULTS)
+        form = dict(initial, FONT_PAK=DEFAULTS['FONT_PAK'])
+        self.assertEqual(helpers.settings_updates(form, initial, {'RETOC': '/x'}, DEFAULTS, {}), {})
+
+    def test_cleared_field(self):
+        file_vals = {'RETOC': '/x', 'MODS_DIR': '/m'}
+        initial = helpers.initial_form_values(file_vals, DEFAULTS)
+        form = dict(initial, RETOC='', MODS_DIR='', FONT_PAK='')
+        # RETOC у файлі -> повертаємо типове значення; MODS_DIR "" -> «від GAME_PAKS»;
+        # FONT_PAK не у файлі -> нічого
+        self.assertEqual(helpers.settings_updates(form, initial, file_vals, DEFAULTS, {}),
+                         {'RETOC': DEFAULTS['RETOC'], 'MODS_DIR': ''})
+
+    def test_mods_default(self):
+        self.assertEqual(helpers.mods_default('/g/Paks'), '/g/Paks/~mods')
+        self.assertEqual(helpers.mods_default(''), '')
+
+
 if __name__ == '__main__':
     unittest.main()

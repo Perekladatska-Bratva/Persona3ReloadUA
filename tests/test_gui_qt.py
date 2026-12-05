@@ -18,6 +18,7 @@ if QT:
     from core import parking  # noqa: E402
     from ui import style  # noqa: E402
     from ui.main_window import MainWindow  # noqa: E402
+    from ui import runner as runner_mod  # noqa: E402
     from ui.runner import Runner, run_in_background  # noqa: E402
     from ui.settings_tab import SettingsTab  # noqa: E402
 
@@ -186,6 +187,46 @@ class SettingsTabTests(QtTestCase):
         self.assertEqual(tab.status_labels['MODS_DIR'].text(), '✓ ок')
 
 
+class SettingsPersistenceTests(QtTestCase):
+    def test_save_does_not_persist_env_or_defaults(self):
+        cfg = self.root / 'config.local.env'
+        cfg.write_text('GAME_PAKS="/g/Paks"\n', encoding='utf-8')
+        with mock.patch.dict(os.environ, {'RETOC': '/env/retoc'}):
+            tab = SettingsTab(self.root)
+            self.assertNotEqual(tab.fields['RETOC'].text(), '/env/retoc')
+            self.assertFalse(tab.fields['RETOC'].isEnabled())
+            self.assertIn('RETOC', tab.override_label.text())
+            self.assertEqual(tab.fields['MODS_DIR'].text(), str(Path('/g/Paks') / '~mods'))
+            self.assertTrue(tab.save())
+            self.assertEqual(cfg.read_text(encoding='utf-8'), 'GAME_PAKS="/g/Paks"\n')
+            # MODS_DIR стежить за GAME_PAKS і не «заморожується»
+            tab.fields['GAME_PAKS'].setText('/new/Paks')
+            self.assertEqual(tab.fields['MODS_DIR'].text(), str(Path('/new/Paks') / '~mods'))
+            self.assertTrue(tab.save())
+            self.assertEqual(cfg.read_text(encoding='utf-8'), 'GAME_PAKS="/new/Paks"\n')
+            tab.fields['FONT_PAK'].setText('/f.pak')
+            self.assertTrue(tab.save())
+            self.assertEqual(cfg.read_text(encoding='utf-8'),
+                             'GAME_PAKS="/new/Paks"\nFONT_PAK="/f.pak"\n')
+
+
+_IGNORE_TERM_TREE = (
+    "import os, signal, subprocess, sys, time\n"
+    "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+    "child = subprocess.Popen([sys.executable, '-c', 'import signal, time; "
+    "signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(120)'])\n"
+    "print(child.pid, flush=True)\n"
+    "time.sleep(120)\n")
+
+
+def _alive(pid):
+    try:
+        with open(f'/proc/{pid}/status') as f:
+            return 'State:\tZ' not in f.read()
+    except FileNotFoundError:
+        return False
+
+
 class RunnerTests(QtTestCase):
     def _run(self, code, timeout=20):
         r = Runner()
@@ -233,6 +274,22 @@ class RunnerTests(QtTestCase):
         self.assertFalse(r.is_running())
         self.assertNotEqual(done[0], 0)
 
+    @unittest.skipUnless(os.name == 'posix' and runner_mod._NEW_SESSION if QT else False,
+                         'лише POSIX із QProcess.UnixProcessFlag.CreateNewSession')
+    def test_cancel_kills_sigterm_ignoring_tree(self):
+        r = Runner(kill_timeout_ms=500)
+        lines, done = [], []
+        r.line.connect(lines.append)
+        r.finished.connect(done.append)
+        r.start([sys.executable, '-c', _IGNORE_TERM_TREE], self.root, None)
+        self.assertTrue(wait_until(lambda: lines, 15))
+        grandchild = int(lines[0])
+        self.assertTrue(_alive(grandchild))
+        r.cancel()
+        self.assertTrue(wait_until(lambda: done, 10))
+        self.assertEqual(done, [-1])
+        self.assertTrue(wait_until(lambda: not _alive(grandchild), 5))
+
     def test_failed_to_start(self):
         r = Runner()
         lines, done = [], []
@@ -244,7 +301,63 @@ class RunnerTests(QtTestCase):
         self.assertTrue(any('Не вдалося запустити' in ln for ln in lines))
 
 
+class CloseTests(QtTestCase):
+    def test_close_waits_for_cancelled_runner(self):
+        w = MainWindow(self.root)
+        w.show()
+        r = Runner(w, kill_timeout_ms=500)
+        w.attach_runner(r)
+        code = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print('go', flush=True); time.sleep(120)"
+        started = []
+        r.line.connect(started.append)
+        r.start([sys.executable, '-c', code], self.root, None)
+        self.assertTrue(wait_until(lambda: started, 15))
+        from PySide6.QtWidgets import QMessageBox
+        with mock.patch('ui.main_window.QMessageBox.question',
+                        return_value=QMessageBox.StandardButton.Yes) as q:
+            self.assertFalse(w.close())       # відмова: чекаємо завершення процесу
+            self.assertTrue(w.isVisible())
+            self.assertFalse(w.close())       # повторне закриття не питає вдруге
+            self.assertEqual(q.call_count, 1)
+        self.assertTrue(wait_until(lambda: not w.isVisible(), 10))
+        self.assertFalse(r.is_running())
+
+    def test_close_declined_keeps_running(self):
+        w = MainWindow(self.root)
+        w.show()
+        r = Runner(w)
+        w.attach_runner(r)
+        r.start([sys.executable, '-c', 'import time; time.sleep(60)'], self.root, None)
+        self.assertTrue(wait_until(r.is_running, 10))
+        from PySide6.QtWidgets import QMessageBox
+        with mock.patch('ui.main_window.QMessageBox.question',
+                        return_value=QMessageBox.StandardButton.No):
+            self.assertFalse(w.close())
+        self.assertTrue(r.is_running())
+        done = []
+        r.finished.connect(done.append)
+        r.cancel()
+        self.assertTrue(wait_until(lambda: done, 15))
+
+
 class BackgroundTests(QtTestCase):
+    def test_ensure_bridge_refuses_worker_thread(self):
+        import threading
+        saved = runner_mod._bridge
+        runner_mod._bridge = None
+        errors = []
+        try:
+            t = threading.Thread(target=lambda: errors.append(_catch(runner_mod.ensure_bridge)))
+            t.start()
+            t.join()
+            self.assertIsInstance(errors[0], RuntimeError)
+            self.assertIsNone(runner_mod._bridge)
+            runner_mod.ensure_bridge()
+            self.assertIsNotNone(runner_mod._bridge)
+        finally:
+            if saved is not None:
+                runner_mod._bridge = saved
+
     def test_result_and_error_delivered_in_gui_thread(self):
         import threading
         got = []
@@ -265,6 +378,14 @@ class StyleTests(QtTestCase):
                      QPalette.ColorRole.Button, QPalette.ColorRole.Text):
             c = app.palette().color(role)
             self.assertTrue(c.red() == c.green() == c.blue(), role)
+
+
+def _catch(fn):
+    try:
+        fn()
+    except BaseException as e:  # noqa: BLE001
+        return e
+    return None
 
 
 if __name__ == '__main__':

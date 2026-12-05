@@ -2,17 +2,32 @@
 from __future__ import annotations
 
 import os
+import signal
 import threading
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal, Slot
+from PySide6.QtCore import (QCoreApplication, QObject, QProcess, QProcessEnvironment, QThread,
+                            QTimer, Signal, Slot)
 
 from core import jobs
 
 from .helpers import LineSplitter, child_environment
 
 KILL_TIMEOUT_MS = 10_000
+# POSIX: дочірній процес — лідер нової сесії/групи процесів, щоб скасування зупиняло й
+# онуків (retoc, dotnet, wine). Прапорець є з Qt 6.7; без нього — сигнал лише дочірньому.
+_NEW_SESSION = (os.name == 'posix' and hasattr(QProcess, 'setUnixProcessParameters')
+                and hasattr(QProcess, 'UnixProcessFlag')
+                and hasattr(QProcess.UnixProcessFlag, 'CreateNewSession'))
+
+
+def _signal_group(pgid: int, sig: int) -> bool:
+    try:
+        os.killpg(pgid, sig)
+        return True
+    except (ProcessLookupError, PermissionError, OSError):
+        return False
 
 
 class Runner(QObject):
@@ -23,13 +38,16 @@ class Runner(QObject):
     event = Signal(dict)
     finished = Signal(int)
 
-    def __init__(self, parent: Optional[QObject] = None) -> None:
+    def __init__(self, parent: Optional[QObject] = None,
+                 kill_timeout_ms: int = KILL_TIMEOUT_MS) -> None:
         super().__init__(parent)
         self._proc: Optional[QProcess] = None
         self._splitter = LineSplitter()
+        self._group = False
+        self._cancel_pgid: Optional[int] = None
         self._kill_timer = QTimer(self)
         self._kill_timer.setSingleShot(True)
-        self._kill_timer.setInterval(KILL_TIMEOUT_MS)
+        self._kill_timer.setInterval(kill_timeout_ms)
         self._kill_timer.timeout.connect(self._kill)
 
     def is_running(self) -> bool:
@@ -48,6 +66,10 @@ class Runner(QObject):
         for k, v in child_environment(os.environ, env).items():
             qenv.insert(k, v)
         proc.setProcessEnvironment(qenv)
+        self._group = _NEW_SESSION
+        self._cancel_pgid = None
+        if self._group:
+            proc.setUnixProcessParameters(QProcess.UnixProcessFlag.CreateNewSession)
         proc.readyReadStandardOutput.connect(self._on_ready_read)
         proc.finished.connect(self._on_finished)
         proc.errorOccurred.connect(self._on_error)
@@ -57,12 +79,21 @@ class Runner(QObject):
 
     def cancel(self) -> None:
         """terminate(); якщо процес не завершився за 10 с — kill()."""
-        if self.is_running():
+        if not self.is_running():
+            return
+        pid = int(self._proc.processId())
+        if self._group and pid > 0:
+            self._cancel_pgid = pid
+            if not _signal_group(pid, signal.SIGTERM):
+                self._proc.terminate()
+        else:
             self._proc.terminate()
-            self._kill_timer.start()
+        self._kill_timer.start()
 
     @Slot()
     def _kill(self) -> None:
+        if self._cancel_pgid is not None:
+            _signal_group(self._cancel_pgid, signal.SIGKILL)
         if self.is_running():
             self._proc.kill()
 
@@ -82,6 +113,10 @@ class Runner(QObject):
     def _finish(self, code: int) -> None:
         proc, self._proc = self._proc, None
         self._kill_timer.stop()
+        if self._cancel_pgid is not None:
+            # скасовано: залишки групи (онуки, що ігнорують SIGTERM) не лишаємо жити
+            _signal_group(self._cancel_pgid, signal.SIGKILL)
+            self._cancel_pgid = None
         if proc is not None:
             self._emit_lines(self._splitter.feed(bytes(proc.readAllStandardOutput().data())))
             proc.deleteLater()
@@ -120,13 +155,21 @@ class _Bridge(QObject):
 _bridge: Optional[_Bridge] = None
 
 
+def ensure_bridge() -> None:
+    """Створює міст у GUI-потоці; викликати з GUI-потоку до першого run_in_background."""
+    global _bridge
+    if _bridge is None:
+        app = QCoreApplication.instance()
+        if app is None or QThread.currentThread() != app.thread():
+            raise RuntimeError('ensure_bridge() треба викликати з GUI-потоку після створення QApplication.')
+        _bridge = _Bridge()
+
+
 def run_in_background(fn: Callable[[], object],
                       callback: Callable[[object, Optional[BaseException]], None]) -> None:
     """Виконує fn() у фоновому потоці; callback(result, error) — у GUI-потоці.
-    Перший виклик має бути з GUI-потоку (там створюється міст)."""
-    global _bridge
-    if _bridge is None:
-        _bridge = _Bridge()
+    Міст створюється в GUI-потоці через ensure_bridge() (MainWindow робить це в __init__)."""
+    ensure_bridge()
     bridge = _bridge
 
     def work() -> None:

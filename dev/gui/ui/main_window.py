@@ -23,7 +23,7 @@ from core import jobs, parking, settings
 
 from .helpers import banner_text, log_toggle_text, paths_status_text, uncommitted_details, \
     uncommitted_text
-from .runner import Runner, run_in_background
+from .runner import Runner, ensure_bridge, run_in_background
 from .settings_tab import SettingsTab, safe_validate
 
 TEXTURE_TAB_TITLE = 'Тест текстур'
@@ -48,7 +48,9 @@ class MainWindow(QMainWindow):
 
     def __init__(self, root, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
+        ensure_bridge()
         self.root = Path(root)
+        self._close_pending = False
         self.parking_busy = False
         self.texture_count: Optional[int] = None
         self.uncommitted: Optional[List[str]] = None
@@ -161,6 +163,12 @@ class MainWindow(QMainWindow):
         if runner not in self._runners:
             self._runners.append(runner)
             runner.line.connect(self.append_log)
+            runner.finished.connect(self._on_runner_finished)
+
+    def _on_runner_finished(self, _code: int) -> None:
+        if self._close_pending and not any(r.is_running() for r in self._runners):
+            self._close_pending = False
+            self.close()
 
     # --- рядок стану ---------------------------------------------------------------------
     def set_texture_count(self, count: Optional[int]) -> None:
@@ -272,10 +280,18 @@ class MainWindow(QMainWindow):
             return
         running = [r for r in self._runners if r.is_running()]
         if running:
-            answer = QMessageBox.question(self, 'Вихід', 'Процес ще виконується. Перервати його й вийти?')
-            if answer != QMessageBox.StandardButton.Yes:
-                event.ignore()
-                return
-            for r in running:
-                r.cancel()
+            # Закриваємось лише після finished: інакше QProcess знищиться разом із вікном,
+            # таймер kill не спрацює, а онуки (retoc/dotnet/wine) лишаться жити.
+            if not self._close_pending:
+                answer = QMessageBox.question(self, 'Вихід',
+                                              'Процес ще виконується. Перервати його й вийти?')
+                if answer != QMessageBox.StandardButton.Yes:
+                    event.ignore()
+                    return
+                self._close_pending = True
+                self.set_status_text('Зупиняю процес… Вікно закриється після його завершення.')
+                for r in running:
+                    r.cancel()
+            event.ignore()
+            return
         event.accept()

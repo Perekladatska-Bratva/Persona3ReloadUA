@@ -10,8 +10,10 @@ from PySide6.QtWidgets import (QFileDialog, QFormLayout, QHBoxLayout, QLabel, QL
                                QMessageBox, QPushButton, QToolButton, QVBoxLayout, QWidget)
 
 from core import settings
+from build.localenv import defaults_for, parse_env_file  # dev/tools у sys.path через core
 
-from .helpers import validation_label
+from .helpers import (env_overridden, initial_form_values, mods_default, settings_updates,
+                      validation_label)
 
 TITLE = 'Налаштування'
 LABELS = {
@@ -43,7 +45,10 @@ class SettingsTab(QWidget):
                                        '(workspace/gui-settings.json) у config.local.env.')
         except (OSError, ValueError) as e:
             self.import_message = f'Не вдалося імпортувати старі налаштування: {e}'
-        values = settings.read(self.root)
+        self._load()
+        values = self._initial
+        overridden = env_overridden(os.environ)
+        self._last_auto_mods = mods_default(values['GAME_PAKS'])
 
         self.fields: Dict[str, QLineEdit] = {}
         self.status_labels: Dict[str, QLabel] = {}
@@ -71,6 +76,13 @@ class SettingsTab(QWidget):
             self.fields[key] = edit
             self.status_labels[key] = status
             edit.textChanged.connect(self._revalidate)
+            if key in overridden:
+                # Поле показує значення з файлу/типове; запис ключа вимкнено.
+                edit.setEnabled(False)
+                browse.setEnabled(False)
+                edit.setToolTip(f'Перевизначено змінною оточення {key}; '
+                                'збережене значення не використовується.')
+        self.fields['GAME_PAKS'].textChanged.connect(self._follow_game_paks)
 
         self.save_button = QPushButton('Зберегти')
         self.save_button.clicked.connect(self.save)
@@ -91,6 +103,22 @@ class SettingsTab(QWidget):
         layout.addStretch(1)
         self._revalidate()
 
+    def _load(self) -> None:
+        """Значення з config.local.env і типові (без змінних оточення)."""
+        cfg = self.root / 'config.local.env'
+        self._file_vals = (parse_env_file(cfg.read_bytes().decode('utf-8-sig'))
+                           if cfg.is_file() else {})
+        self._defaults = defaults_for(self.root)
+        self._initial = initial_form_values(self._file_vals, self._defaults)
+
+    def _follow_game_paks(self, text: str) -> None:
+        """Якщо MODS_DIR показує обчислене <GAME_PAKS>/~mods, воно стежить за GAME_PAKS."""
+        new = mods_default(text.strip())
+        mods = self.fields['MODS_DIR']
+        if mods.isEnabled() and mods.text().strip() == self._last_auto_mods:
+            mods.setText(new)
+        self._last_auto_mods = new
+
     def current_values(self) -> Dict[str, str]:
         return {k: self.fields[k].text().strip() for k in settings.KEYS}
 
@@ -100,7 +128,7 @@ class SettingsTab(QWidget):
             self.status_labels[key].setText(validation_label(ok, reason))
         mods = values['MODS_DIR']
         self.create_button.setEnabled(bool(mods) and not Path(mods).exists())
-        overridden = [k for k in settings.KEYS if os.environ.get(k)]
+        overridden = env_overridden(os.environ)
         self.override_label.setText(
             'Увага: змінні оточення перевизначають збережені значення: ' + ', '.join(overridden)
             if overridden else '')
@@ -124,14 +152,20 @@ class SettingsTab(QWidget):
         self._revalidate()
 
     def save(self) -> bool:
+        values = self.current_values()
+        updates = settings_updates(values, self._initial, self._file_vals, self._defaults,
+                                   os.environ)
         try:
-            settings.write(self.root, self.current_values())
+            if updates:
+                settings.write(self.root, updates)
+            self._load()
         except ValueError as e:
             QMessageBox.warning(self, TITLE, str(e))
             return False
         except OSError as e:
             QMessageBox.critical(self, TITLE, f'Не вдалося записати config.local.env: {e}')
             return False
+        self._initial = values  # збережене/незмінене не пишемо повторно
         self._revalidate()
         self.saved.emit()
         return True

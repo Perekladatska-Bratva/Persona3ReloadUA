@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import codecs
 import re
+from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 PATH_KEYS = ('GAME_PAKS', 'RETOC', 'FONT_PAK')  # шляхи, що показуються в рядку стану
@@ -143,3 +144,56 @@ def child_environment(base: Mapping[str, str],
     if overrides:
         env.update({str(k): str(v) for k, v in overrides.items()})
     return env
+
+
+# --- форма налаштувань ---------------------------------------------------------------------
+SETTINGS_KEYS = ('GAME_PAKS', 'RETOC', 'FONT_PAK', 'MODS_DIR')  # = core.settings.KEYS
+
+
+def mods_default(game_paks: str) -> str:
+    """Типова тека ~mods (як у core.settings.read): <GAME_PAKS>/~mods."""
+    return str(Path(game_paks) / '~mods') if game_paks else ''
+
+
+def env_overridden(environ: Mapping[str, str]) -> List[str]:
+    """Ключі, які змінні оточення перевизначають (семантика core.settings.read:
+    GAME_PAKS/RETOC/FONT_PAK — навіть порожнім значенням, MODS_DIR — лише непорожнім)."""
+    return [k for k in SETTINGS_KEYS
+            if (environ.get(k) if k == 'MODS_DIR' else k in environ)]
+
+
+def initial_form_values(file_vals: Mapping[str, str],
+                        defaults: Mapping[str, str]) -> Dict[str, str]:
+    """Значення полів: config.local.env + типові значення, БЕЗ змінних оточення."""
+    out = {k: (file_vals[k] if k in file_vals else defaults.get(k, ''))
+           for k in SETTINGS_KEYS if k != 'MODS_DIR'}
+    out['MODS_DIR'] = file_vals.get('MODS_DIR') or mods_default(out['GAME_PAKS'])
+    return out
+
+
+def settings_updates(form: Mapping[str, str], initial: Mapping[str, str],
+                     file_vals: Mapping[str, str], defaults: Mapping[str, str],
+                     environ: Mapping[str, str]) -> Dict[str, str]:
+    """Що записати в config.local.env: лише змінене користувачем.
+
+    * ключ, перевизначений оточенням, не пишеться ніколи;
+    * ключ уже у файлі — пишеться, якщо значення відрізняється; порожнє поле означає
+      «типове значення» (для MODS_DIR — порожній рядок, тобто «від GAME_PAKS»);
+    * ключа у файлі немає — пишеться, лише якщо значення непорожнє, змінене відносно
+      початкового і не дорівнює типовому/обчисленому (типові значення не «заморожуються»)."""
+    computed = {k: defaults.get(k, '') for k in SETTINGS_KEYS if k != 'MODS_DIR'}
+    computed['MODS_DIR'] = mods_default((form.get('GAME_PAKS') or '').strip())
+    skip = set(env_overridden(environ))
+    updates: Dict[str, str] = {}
+    for key in SETTINGS_KEYS:
+        if key in skip:
+            continue
+        value = (form.get(key) or '').strip()
+        if key in file_vals:
+            if not value and key != 'MODS_DIR':
+                value = computed[key]
+            if value != file_vals[key]:
+                updates[key] = value
+        elif value and value != initial.get(key) and value != computed[key]:
+            updates[key] = value
+    return updates
