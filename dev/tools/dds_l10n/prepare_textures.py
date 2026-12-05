@@ -17,6 +17,8 @@ def prepare(root, work):
     staged = work/'dds'
     staged.mkdir(parents=True)
     dds_files = sorted(p for p in dds_root.rglob('*') if p.suffix.lower() == '.dds' and p.is_file())
+    # Full builds use already published DDS first. Artists can test new PNGs
+    # separately, then publish approved output with the GUI conversion button.
     for source in dds_files:
         dest = staged/source.relative_to(dds_root)
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -28,6 +30,7 @@ def prepare(root, work):
         relative = png.relative_to(png_root)
         dest = (staged/relative).with_suffix('.dds')
         if dest.is_file():
+            # A matching PNG must not replace a DDS in a full mod build.
             skipped.append(str(relative))
             continue
         asset = (root/'dev/tools/dds_l10n/source'/relative).with_suffix('.uasset')

@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def textures(root):
     entries = {}
+    # A resource is identified by its future DDS path. Scanning PNG second
+    # makes the artist's PNG the default for *texture tests*; the full build
+    # selects DDS first in prepare_textures.py.
     for folder, suffix in [('texture/dds', '.dds'), ('texture/png', '.png')]:
         for p in (root/folder).rglob('*'):
             if p.is_file() and p.suffix.lower() == suffix:
@@ -60,12 +63,12 @@ def environment(job):
 
 
 def preflight(job):
-    if job['mode'] not in ('textures','full','precompile'):
+    if job['mode'] not in ('textures','full','precompile','precompile_selected'):
         raise ValueError('Невідомий режим збирання')
     root = Path(job['root']).resolve()
     if not (root/'dev/tools/dds_l10n/source').is_dir():
         raise ValueError('Не знайдено інструментарій у вибраному репозиторії')
-    if job['mode']=='precompile':
+    if job['mode'] in ('precompile','precompile_selected'):
         return root
     game = Path(job['game_paks'])
     if not game.is_dir() or not list(game.glob('pakchunk*.utoc')):
@@ -95,6 +98,9 @@ def preflight(job):
 
 
 def texture_build(job, root, env):
+    # A texture test stages assets in build/, writes the result to dist/ and
+    # may populate the conversion cache in workspace/. It does not rewrite
+    # the ordinary cooked resources in UnrealEssentials.
     sys.path.insert(0, str(root/'dev/tools/UE4-DDS-Tools/src'))
     import p3rtex
     sys.path.insert(0,str(root/'dev/tools/dds_l10n'))
@@ -107,6 +113,8 @@ def texture_build(job, root, env):
         dest = inputs/rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         if image.suffix.lower() == '.png':
+            # The content-addressed cache reuses a conversion while the PNG,
+            # source UAsset and converter inputs remain identical.
             shutil.copy2(convert(root,image,rel,allow_resize=bool(job.get('allow_texture_resize',False))),dest)
         else:
             shutil.copy2(image, dest)
@@ -154,11 +162,13 @@ def full_windows(root, env):
 def main(job):
     root = preflight(job)
     (root/'build').mkdir(exist_ok=True)
-    if job['mode']=='precompile':
+    if job['mode'] in ('precompile','precompile_selected'):
+        # Publishing DDS is an explicit operation; a full build uses the
+        # published DDS and does not silently rebuild it from PNG.
         sys.path.insert(0,str(root/'dev/tools/dds_l10n'))
         from texture_cache import precompile
         print('Етап: попередня конвертація PNG → DDS',flush=True)
-        precompile(root)
+        precompile(root,selected=job['selected_png'] if job['mode']=='precompile_selected' else None)
         return
     env = environment(job)
     if job['mode'] == 'textures':

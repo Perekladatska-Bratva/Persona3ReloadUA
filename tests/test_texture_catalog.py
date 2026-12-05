@@ -2,6 +2,8 @@ import importlib.util
 from pathlib import Path
 from datetime import datetime, timedelta
 import tempfile
+import json
+import hashlib
 import unittest
 from unittest.mock import patch
 
@@ -34,6 +36,54 @@ class CatalogTests(unittest.TestCase):
         rows=m.select(entries,{'UI/A.dds':'override.dds'},metadata,search='UI/',fmt='DDS',newest=True,now=now)
         self.assertEqual([r[0] for r in rows],['UI/A.dds','UI/B.dds'])
         self.assertEqual(len(m.select(entries,{},metadata,now=now)),3)
+
+    def test_status_uses_published_hashes_and_does_not_guess_from_dates(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);png=root/'texture/png/A.png';dds=root/'texture/dds/A.dds'
+            png.parent.mkdir(parents=True);dds.parent.mkdir(parents=True)
+            png.write_bytes(b'image');dds.write_bytes(b'compiled')
+            entries={'A.dds':'unused'}
+            self.assertEqual(m.texture_status(root,entries)['A.dds'],'Не перевірено')
+            publication=root/'workspace/texture-publications.json';publication.parent.mkdir()
+            publication.write_text(json.dumps({'A.dds':{
+                'png_sha256':hashlib.sha256(png.read_bytes()).hexdigest(),
+                'dds_sha256':hashlib.sha256(dds.read_bytes()).hexdigest()}}))
+            self.assertEqual(m.texture_status(root,entries)['A.dds'],'DDS відповідає PNG')
+            png.write_bytes(b'new image')
+            self.assertEqual(m.texture_status(root,entries)['A.dds'],'PNG змінено')
+            png.unlink()
+            self.assertEqual(m.texture_status(root,entries)['A.dds'],'Лише DDS')
+
+    def test_manual_approval_tracks_reviewed_dds_and_source_changes(self):
+        from texture_approval import mark, unmark, load
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);png=root/'texture/png/A.png';dds=root/'texture/dds/A.dds'
+            png.parent.mkdir(parents=True);dds.parent.mkdir(parents=True)
+            png.write_bytes(b'drawing');dds.write_bytes(b'reviewed result')
+            mark(root,['A.dds'])
+            self.assertEqual(m.texture_status(root,{'A.dds':'unused'})['A.dds'],'Готовий DDS')
+            png.write_bytes(b'new drawing')
+            self.assertEqual(m.texture_status(root,{'A.dds':'unused'})['A.dds'],'PNG змінено')
+            png.write_bytes(b'drawing');dds.write_bytes(b'another DDS')
+            self.assertEqual(m.texture_status(root,{'A.dds':'unused'})['A.dds'],'DDS змінено')
+            self.assertEqual(unmark(root,['A.dds']),1)
+            self.assertEqual(unmark(root,['A.dds']),0)
+            self.assertEqual(load(root),{})
+            self.assertEqual(png.read_bytes(),b'drawing')
+            self.assertEqual(dds.read_bytes(),b'another DDS')
+            self.assertEqual(m.texture_status(root,{'A.dds':'unused'})['A.dds'],'Не перевірено')
+
+    def test_unmark_preserves_other_approvals(self):
+        from texture_approval import mark, unmark, load
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            for name in ('A','B'):
+                dds=root/'texture/dds'/f'{name}.dds'
+                dds.parent.mkdir(parents=True,exist_ok=True)
+                dds.write_bytes(name.encode())
+            mark(root,['A.dds','B.dds'])
+            self.assertEqual(unmark(root,['A.dds']),1)
+            self.assertEqual(set(load(root)),{'B.dds'})
 
 
 if __name__=='__main__':unittest.main()

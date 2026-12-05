@@ -5,9 +5,70 @@ import json
 import os
 import tempfile
 import time
+import hashlib
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/dds_l10n'))
+from texture_approval import approved, load as load_approvals
+
+
+def _digest(path):
+    h = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda: stream.read(1024*1024), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def texture_status(root, entries):
+    """Report known publication provenance without guessing from modification times."""
+    root = Path(root)
+    try:
+        published = json.loads((root/'workspace/texture-publications.json').read_text())
+        if not isinstance(published, dict):
+            published = {}
+    except (OSError, ValueError):
+        published = {}
+    # Two independent facts: approval means a human checked this DDS in game;
+    # publication only proves that DDS bytes came from the recorded PNG.
+    approvals = load_approvals(root)
+    result = {}
+    for relative in entries:
+        png = (root/'texture/png'/relative).with_suffix('.png')
+        dds = root/'texture/dds'/relative
+        if approved(root, relative, approvals):
+            result[relative] = 'Готовий DDS'
+            continue
+        approval = approvals.get(relative)
+        if isinstance(approval, dict) and dds.is_file():
+            # Do not keep showing "ready" after the reviewed bytes change.
+            if png.is_file() and approval.get('png_sha256') != _digest(png):
+                result[relative] = 'PNG змінено'
+            else:
+                result[relative] = 'DDS змінено'
+            continue
+        if not png.is_file():
+            result[relative] = 'Лише DDS' if dds.is_file() else 'Немає файлів'
+        elif not dds.is_file():
+            result[relative] = 'Потрібен DDS'
+        else:
+            record = published.get(relative)
+            if not isinstance(record, dict) or not {'png_sha256','dds_sha256'} <= record.keys():
+                result[relative] = 'Не перевірено'
+            elif _digest(png) != record['png_sha256']:
+                result[relative] = 'PNG змінено'
+            elif _digest(dds) != record['dds_sha256']:
+                result[relative] = 'DDS змінено'
+            else:
+                result[relative] = 'DDS відповідає PNG'
+    return result
 
 
 def catalog(root, filenames):
+    """Remember first discovery, not filesystem creation time.
+
+    Linux birth times and copied file metadata are inconsistent. The first
+    scan is predictable across both supported platforms.
+    """
     path = Path(root)/'workspace/texture-discovery.json'
     try:
         seen = json.loads(path.read_text(encoding='utf-8'))

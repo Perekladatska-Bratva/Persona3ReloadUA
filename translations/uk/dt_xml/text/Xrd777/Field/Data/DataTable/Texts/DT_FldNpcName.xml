@@ -970,11 +970,11 @@
   </Text>
   <Text index="242" offset="0x7EE1" length="25" role="value" property="Name" a="KIN_00860000" b="ScriptStruct" c="KIN_00008000">
     <Source>Wannabe Follower Student</Source>
-    <Translation>Учень, що прагне стати послідовником</Translation>
+    <Translation>Учениця, що прагне стати послідовницею</Translation>
   </Text>
   <Text index="243" offset="0x7F61" length="25" role="value" property="Name" a="KIN_00860000" b="ScriptStruct" c="KIN_00008000">
     <Source>Wannabe Follower Student</Source>
-    <Translation>Учениця, що прагне стати послідовницею</Translation>
+    <Translation>Учень, що прагне стати послідовником</Translation>
   </Text>
   <Text index="244" offset="0x7FE1" length="16" role="value" property="Name" a="KIN_00860000" b="ScriptStruct" c="KIN_00003000">
     <Source>Indifferent Man</Source>

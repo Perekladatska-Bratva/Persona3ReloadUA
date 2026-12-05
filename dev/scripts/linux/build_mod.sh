@@ -101,6 +101,8 @@ PY
   fi
 }
 if [[ "$png_mode" == ask && -t 0 ]]; then
+  # GUI and CI have no interactive terminal; they keep the already published
+  # DDS unless --convert-png was explicitly requested on the command line.
   printf '\nОновити DDS із PNG перед збиранням?\n1 — Так, конвертувати всі PNG (звичайна якість BC7; може тривати довго).\n2 або Enter — Ні, використати готові DDS.\n'
   while true; do
     choice=''
@@ -113,6 +115,8 @@ if [[ "$png_mode" == ask && -t 0 ]]; then
   done
 fi
 if [[ "$png_mode" == yes ]]; then
+  # This is the same publishing step as the GUI button. It runs before DT/BMD
+  # import so conversion failure cannot produce a misleading complete ZIP.
   run_stage 'PNG → DDS — Оновлення текстур перед збиранням' png-precompile \
     python3 -u -c 'import sys; from pathlib import Path; root=Path(sys.argv[1]); sys.path.insert(0,str(root/"dev/tools/dds_l10n")); from texture_cache import precompile; precompile(root)' "$root"
 else

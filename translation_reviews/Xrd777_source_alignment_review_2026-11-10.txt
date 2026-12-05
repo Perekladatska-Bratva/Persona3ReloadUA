@@ -1,0 +1,101 @@
+ЗВІТ ПРО НЕВІДПОВІДНІСТЬ SOURCE РЯДКІВ — Xrd777
+Дата: 2026-11-10
+
+Висновок
+
+Приклади зі знімка екрана належать до англійського джерела Astrea, але старі переклади взяті з українських файлів Xrd777. У Xrd777 ці рядки позначено як 未使用, і в англійському ресурсі Xrd777 відповідні тексти відсутні. Це змішування версій, а не зсув рядків у XML Xrd777.
+
+Файли української копії Xrd777 мають відповідні XML джерела; структура діалогів, назви ключів і номери сторінок збігаються у всіх 2 546 файлах. Тому не слід заливати запропоновані нижче переклади в Xrd777: вони призначені для Astrea, якщо саме цей source показує Crowdin.
+
+Зображені рядки знайдено в `xml/Astrea/UI/Facility/BMD_Quest.xml`; у цій копії українська цільова версія Astrea для цих ключів також містить 未使用. В англійському ресурсі Xrd777 ці рядки відсутні, а в японському джерелі Xrd777 ті самі слоти позначені 未使用. Якщо Crowdin зараз показує їх для Xrd777, перевір шлях та версію джерельного файлу до імпорту.
+
+Пошук за однаковими ключами виявив 456 сторінок у 11 файлах, де текст Astrea англійською є, а в Xrd777 стоїть 未使用. Більшість — DLC-спорядження та предмети Метіс; їхні порожні слоти в Xrd777 не треба автоматично заповнювати контентом Astrea. Розподіл: ItemWeaponHelp 153, ItemArmorHelp 86, ItemShoesHelp 68, ItemAccsHelp 62, Quest 42, ItemCommonHelp 21, ItemCostumeHelp 10, SkillHelp 7, ItemEvitemHelp 5, PersonaHelp 1, VelvetRoom 1. Частина рядків повторює однакові описи.
+
+Пропозиції нижче можна використати для Astrea. Колонка «Старий текст» — значення у Xrd777 з копії Downloads. Не перенось їх у Xrd777.
+
+1. `UI/Facility/BMD_Quest.xml` — Dialog 36 / `MSG_REQUEST_HELP_036` / Page 1
+ОРИГІНАЛ (Astrea):
+This task will serve to reaffirm your fundamentals. Exploit the weaknesses of your foes, subsequently knock them down, and then combine the strengths of your allies to deliver a sound beating.
+СТАРИЙ ТЕКСТ (Xrd777):
+未使用
+ВИПРАВЛЕНИЙ ВАРІАНТ (для Astrea):
+Це завдання допоможе закріпити основи. Скористайтеся слабкостями ворогів, збивайте їх з ніг, а тоді об’єднайте сили союзників і добряче їм надайте.
+
+2. `UI/Facility/BMD_Quest.xml` — Dialog 36 / `MSG_REQUEST_HELP_036` / Page 2
+ОРИГІНАЛ (Astrea):
+Perform a total of 10 All-Out Attacks.
+СТАРИЙ ТЕКСТ (Xrd777):
+未使用
+ВИПРАВЛЕНИЙ ВАРІАНТ (для Astrea):
+Виконайте загалом 10 гуртових атак.
+Примітка: «Гуртова атака» відповідає терміну в проєктному перекладі; число 10 збережено.
+
+3. `UI/Facility/BMD_Quest.xml` — Dialog 46 / `MSG_REQUEST_HELP_046` / Page 1
+ОРИГІНАЛ (Astrea):
+Please show me a Persona that has the specified skill. Any Persona will do.
+СТАРИЙ ТЕКСТ (Xrd777):
+未使用
+ВИПРАВЛЕНИЙ ВАРІАНТ (для Astrea):
+Будь ласка, покажіть мені Персону, яка має вказане вміння. Підійде будь-яка Персона.
+
+4. `UI/Facility/BMD_Quest.xml` — Dialog 46 / `MSG_REQUEST_HELP_046` / Page 2
+ОРИГІНАЛ (Astrea):
+Have a Persona with the skill Gigantic Fist in your possession and report to Elizabeth.
+СТАРИЙ ТЕКСТ (Xrd777):
+未使用
+ВИПРАВЛЕНИЙ ВАРІАНТ (для Astrea):
+Майте у своєму розпорядженні Персону зі вмінням «Гігантський кулак» і повідомте про це Елізабет.
+
+5. `UI/Facility/BMD_Quest.xml` — Dialog 53 / `MSG_REQUEST_HELP_053` / Page 1
+ОРИГІНАЛ (Astrea):
+My intent in preparing this task is to ascertain your abilities. One option is to use a Skill Card. It seems that there exists a shop carrying them.
+СТАРИЙ ТЕКСТ (Xrd777):
+未使用
+ВИПРАВЛЕНИЙ ВАРІАНТ (для Astrea):
+Мета цього завдання — перевірити ваші здібності. Можна скористатися карткою вміння. Здається, є крамниця, де їх продають.
+
+6. `UI/Facility/BMD_Quest.xml` — Dialog 53 / `MSG_REQUEST_HELP_053` / Page 2
+ОРИГІНАЛ (Astrea):
+Have a Daisoujou with the skill Invigorate 3 in your possession and report to Elizabeth.
+СТАРИЙ ТЕКСТ (Xrd777):
+未使用
+ВИПРАВЛЕНИЙ ВАРІАНТ (для Astrea):
+Майте у своєму розпорядженні Персону Дайсоджьо зі вмінням «Збадьорення 3» і повідомте про це Елізабет.
+
+7. `UI/Facility/BMD_Quest.xml` — Dialog 104 / `MSG_REQUEST_HELP_104` / Page 1
+ОРИГІНАЛ (Astrea):
+Special Fusion is a ritual that combines several Personas into a single new one. Report back to me once you have gained sufficient experience with it.
+СТАРИЙ ТЕКСТ (Xrd777):
+未使用
+ВИПРАВЛЕНИЙ ВАРІАНТ (для Astrea):
+Особливе злиття — це ритуал, під час якого з кількох Персон створюють одну нову. Повідомте мені, коли наберетеся достатнього досвіду.
+
+8. `UI/Facility/BMD_Quest.xml` — Dialog 104 / `MSG_REQUEST_HELP_104` / Page 2
+ОРИГІНАЛ (Astrea):
+Conduct a total of 3 Special Fusions.
+СТАРИЙ ТЕКСТ (Xrd777):
+未使用
+ВИПРАВЛЕНИЙ ВАРІАНТ (для Astrea):
+Виконайте загалом 3 особливі злиття.
+
+9. `UI/Facility/BMD_Quest.xml` — Dialog 105 / `MSG_REQUEST_HELP_105` / Page 1
+ОРИГІНАЛ (Astrea):
+With deep knowledge of this ritual, I believe you can utilize it to its fullest extent. I eagerly await the report of your success.
+СТАРИЙ ТЕКСТ (Xrd777):
+未使用
+ВИПРАВЛЕНИЙ ВАРІАНТ (для Astrea):
+Коли добре опануєте цей ритуал, то зможете використовувати його якнайкраще. З нетерпінням чекатиму звістки про ваш успіх.
+
+10. `UI/Facility/BMD_Quest.xml` — Dialog 105 / `MSG_REQUEST_HELP_105` / Page 2
+ОРИГІНАЛ (Astrea):
+Conduct a total of 7 Special Fusions.
+СТАРИЙ ТЕКСТ (Xrd777):
+未使用
+ВИПРАВЛЕНИЙ ВАРІАНТ (для Astrea):
+Виконайте загалом 7 особливих злиттів.
+
+Перевірка перед імпортом
+
+- Якщо Crowdin призначає ці рядки файлу Astrea, використовуй ціль `translations/uk/xml/Astrea/UI/Facility/BMD_Quest.xml` і перевір решту 42 сторінок Quest та інші Astrea файли.
+- Якщо ціль — Xrd777, не замінюй японське 未使用 перекладами Astrea. Спершу виправ відповідність source/target у конфігурації Crowdin або підтвердь, що команді справді потрібне перенесення DLC рядків у Xrd777.
+- XML файли не редагувалися.

@@ -1,71 +1,71 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
 <BMD source="BMD_Event_Cmmu_008_017_C.uasset" sourcePath="D:\Modding\Reloaded 2\Mods\p3r.asset.ukrainian\tools\dds_l10n\source\Xrd777\Events\Cinema\Event_Cmmu_008_017_C\BMD_Event_Cmmu_008_017_C.uasset" dialogs="17">
   <Speakers>
-    <Speaker id="0" rawBytes="45 6E 65 72 67 65 74 69 63 20 42 6F 79">Energetic Boy</Speaker>
-    <Speaker id="1" rawBytes="43 61 6C 6D 20 4D 6F 74 68 65 72">Calm Mother</Speaker>
+    <Speaker id="0" rawBytes="45 6E 65 72 67 65 74 69 63 20 42 6F 79">Енергійний хлопчик</Speaker>
+    <Speaker id="1" rawBytes="43 61 6C 6D 20 4D 6F 74 68 65 72">Спокійна мати</Speaker>
     <Speaker id="2" rawBytes="4B 65 6E 20 41 6D 61 64 61">Кен Амада</Speaker>
-    <Speaker id="3" rawBytes="28 53 45 29 20 43 61 6C 6D 20 4D 6F 74 68 65 72">(SE) Calm Mother</Speaker>
+    <Speaker id="3" rawBytes="28 53 45 29 20 43 61 6C 6D 20 4D 6F 74 68 65 72">(SE) Спокійна мати</Speaker>
     <Speaker id="4" rawBytes="28 53 45 29 20 45 6E 65 72 67 65 74 69 63 20 42 6F 79">(SE) Енергійний хлопчик</Speaker>
   </Speakers>
   <Dialog id="0" name="MSG_000_0_0" type="Message">
-    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 1 0 0}Hey, Amada![n]{f 1 1}]]></Page>
-    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 2 0 0}You on your way home? Us too, we just finished eating dinner.[n]{f 1 1}]]></Page>
+    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 1 0 0}Агов, Амада![n]{f 1 1}]]></Page>
+    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 2 0 0}Ти вже йдеш додому? Ми теж, щойно повечеряли.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="1" name="MSG_001_0_0" type="Message">
-    <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 3 0 0}Oh, are you from the same class, Amada-kun?[n]{f 1 1}]]></Page>
+    <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 3 0 0}О, ти з того самого класу, Амада?[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="2" name="MSG_002_0_0" type="Message">
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 3 -1 -1 0 0}{f 3 1 1 0 0 4 0 0}...Yes. It's nice to meet you.[n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 3 -1 -1 0 0}{f 3 1 1 0 0 4 0 0}...Так. Приємно познайомитися.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="3" name="MSG_003_0_0" type="Message">
-    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 5 0 0}Oh yeah, Amada, you gotta join next month's soccer tournament![n]{f 1 1}]]></Page>
-    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 6 0 0}We've all been waiting for you, y'know? We can even practice together after school![n]{f 1 1}]]></Page>
+    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 5 0 0}О так, Амада, ти просто мусиш взяти участь у футбольному турнірі наступного місяця![n]{f 1 1}]]></Page>
+    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 6 0 0}Ми всі на тебе чекали, знаєш? Ми навіть можемо разом потренуватися після школи![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="4" name="MSG_004_0_0" type="Message">
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 1 -1 -1 0 0}{f 3 1 1 0 0 7 0 0}I'll have to pass.[n]{f 1 1}]]></Page>
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 3 -1 -1 0 0}{f 3 1 1 0 0 8 0 0}{f 4 23 0 8 3 25 25}I'm not even sure if I could make it next month.[n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 1 -1 -1 0 0}{f 3 1 1 0 0 7 0 0}Мені доведеться відмовитися.[n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 3 -1 -1 0 0}{f 3 1 1 0 0 8 0 0}{f 4 23 0 8 3 25 25}Я навіть не впевнений, чи зможу прийти наступного місяця.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="5" name="MSG_005_0_0" type="Message">
-    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 9 0 0}Aww, come on, we can't win without you! You're better than all of us![n]{f 1 1}]]></Page>
+    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 9 0 0}Ой, ну ж бо, без тебе ми не виграємо! Ти кращий за всіх нас![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="6" name="MSG_006_0_0" type="Message">
-    <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 10 0 0}You can't pressure someone like that. Can't you see you're bothering him?[n]{f 1 1}]]></Page>
-    <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 11 0 0}I'm sure Amada-kun has a lot going on, isn't that right?[n]{f 1 1}]]></Page>
+    <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 10 0 0}Не тисни на нього так. Хіба ти не бачиш, що йому незручно?[n]{f 1 1}]]></Page>
+    <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 11 0 0}Я впевнена, що у Амади зараз багато справ, чи не так?[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="7" name="MSG_007_0_0" type="Message">
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 0 -1 -1 0 0}{f 3 1 1 0 0 12 0 0}Oh, no, it's fine.[n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 0 -1 -1 0 0}{f 3 1 1 0 0 12 0 0}Та ні, все гаразд.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="8" name="MSG_008_0_0" type="Message">
-    <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 13 0 0}I'm sorry, please excuse us. You should hurry home too, Amada-kun.[n]{f 1 1}]]></Page>
+    <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 13 0 0}Мені шкода, вибачте нам. Тобі теж слід швидше йти додому, Амадо.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="9" name="MSG_009_0_0" type="Message">
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 3 -1 -1 0 0}{f 3 1 1 0 0 14 0 0}Home...[n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 3 -1 -1 0 0}{f 3 1 1 0 0 14 0 0}Додому...[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="10" name="MSG_010_0_0" type="Message">
-    <Page spk="0003"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 15 0 0}Come on, let's get going. Your grandma is waiting for us.[n]{f 1 1}]]></Page>
+    <Page spk="0003"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 15 0 0}Ну ж бо, ходімо. Твоя бабуся на нас чекає.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="11" name="MSG_011_0_0" type="Message">
-    <Page spk="0004"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 16 0 0}But Mooom, if Amada doesn't join us, we're gonna get totally creamed![n]{f 1 1}]]></Page>
+    <Page spk="0004"><![CDATA[{f 0 5 254}{f 2 1}{f 3 1 1 0 0 16 0 0}Але ма-а-ам, якщо Амада не приєднається до нас, нас просто знищать![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="12" name="MSG_012_0_0" type="Message">
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 0 -1 -1 0 0}{f 3 1 1 0 0 17 0 0}Sorry about that.[n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 0 -1 -1 0 0}{f 3 1 1 0 0 17 0 0}Вибачте за це.[n]{f 1 1}]]></Page>
     <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 3 -1 -1 0 0}{f 3 1 0 0 0 18 0 0}{f 4 23 0 8 3 25 25}......[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="13" name="SEL_013_0_0" type="Selection">
-    <Option><![CDATA[{f 0 5 254}{f 2 1}Do you not like playing soccer?]]></Option>
-    <Option><![CDATA[{f 0 5 254}{f 2 1}Do you guys not get along?]]></Option>
+    <Option><![CDATA[{f 0 5 254}{f 2 1}Тобі не подобається грати у футбол?]]></Option>
+    <Option><![CDATA[{f 0 5 254}{f 2 1}Ви не ладите між собою?]]></Option>
   </Dialog>
   <Dialog id="14" name="MSG_014_0_0" type="Message">
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 3 -1 -1 0 0}{f 3 1 1 0 0 19 0 0}No, it's not that.[n]{f 1 1}]]></Page>
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 0 -1 -1 0 0}{f 3 1 1 0 0 20 0 0}{f 4 23 0 8 0 25 25}I just have enough to do. Second semester has already started, and we have to go to Tartarus at night.[n]{f 1 1}]]></Page>
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 0 -1 -1 0 0}{f 3 1 1 0 0 21 0 0}I know we'll be going through a lot from now on, so I decided to not make any promises.[n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 3 -1 -1 0 0}{f 3 1 1 0 0 19 0 0}Ні, справа не в цьому.[n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 0 -1 -1 0 0}{f 3 1 1 0 0 20 0 0}{f 4 23 0 8 0 25 25}Просто у мене й так вистачає справ. Другий семестр уже розпочався, і нам доводиться ходити в Тартар вночі.[n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 0 -1 -1 0 0}{f 3 1 1 0 0 21 0 0}Я знаю, що відтепер нам доведеться багато чого пережити, тому я вирішив ніяких обіцянок не давати.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="15" name="MSG_015_0_0" type="Message">
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 0 -1 -1 0 0}{f 3 1 1 0 0 22 0 0}More importantly, sorry for keeping you out so late.[n]{f 1 1}]]></Page>
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 1 -1 -1 0 0}{f 3 1 1 0 0 23 0 0}{f 4 23 0 8 1 25 25}Let's make our way back to the dorm.[n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 0 -1 -1 0 0}{f 3 1 1 0 0 22 0 0}А головне, вибачте, що ви через мене забарилися.[n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 1 -1 -1 0 0}{f 3 1 1 0 0 23 0 0}{f 4 23 0 8 1 25 25}Повернімося до гуртожитку.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="16" name="MND_016_0_0" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}I parted with Amada and[n]returned to my room...[n]{f 1 1}]]></Page>
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}I feel like my {f 4 30 0 1 1 0}[n]improved after thinking about[n]what's on Amada's mind...[n]{f 1 1}]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Я попрощався з Амадою і повернувся до своєї кімнати...[n]{f 1 1}]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Мені здається, що я покращив {f 4 30 0 1 1 0} після того, як я поміркував над тим, що турбує Амаду...[n]{f 1 1}]]></Page>
   </Dialog>
 </BMD>

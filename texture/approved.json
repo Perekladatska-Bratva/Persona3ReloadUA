@@ -1,0 +1,57 @@
+{
+  "Xrd777/Battle/UI/Sprite/T_UI_Battle_00_texture.dds": {
+    "dds_sha256": "79e85db81cef8ba7ab7e1b2fb48ac52a4044f34b1e7a36a3f48f1e5bacae03f2",
+    "png_sha256": "62a251f8bcfe35d275801cd2baeed095464998f1cc47b0a5f6520d57f1d3bcb2",
+    "review": "confirmed-in-game"
+  },
+  "Xrd777/Battle/UI/Sprite/T_UI_Battle_02_texture.dds": {
+    "dds_sha256": "d2789d9108335ea3eb1ba3ebf0afefbeb3f0d3c52b5aaa07e81c09ed95e20ba3",
+    "png_sha256": "65f932b9fde6f34ad9801a3698c051eda108623d2ca7a57d260b604a0c380909",
+    "review": "confirmed-in-game"
+  },
+  "Xrd777/Battle/UI/Sprite/T_UI_Battle_03_texture.dds": {
+    "dds_sha256": "1ff07015b847ca7614202ac44acb843b791e354220b43cf578750d338ec676ad",
+    "png_sha256": "3ab2af101b3e401c7d59f024b96a1768ed4aa1bac332a7fad9659dc79af9bd5d",
+    "review": "confirmed-in-game"
+  },
+  "Xrd777/Battle/UI/Sprite/T_UI_Battle_04_texture.dds": {
+    "dds_sha256": "92901ff2760149bd80a280d8c4003ff56d90ac77779eb77ce8cf3cfa0f7108ba",
+    "png_sha256": "9fa6b4871fc682a5ca77eb53790f2cc0a10bdd5f49b8266de60fa947277065c3",
+    "review": "confirmed-in-game"
+  },
+  "Xrd777/Battle/UI/Sprite/T_UI_Battle_05_texture.dds": {
+    "dds_sha256": "37516ca3b42507737d49f36491afb488747e8c157e8ca869c7585d753f873e4b",
+    "png_sha256": "5e57cb54ab1ac9640496a0bb9d8ff62d6c40bbc3c6ee70b0cda38decde6a7153",
+    "review": "confirmed-in-game"
+  },
+  "Xrd777/Battle/UI/Sprite/T_UI_Battle_06_texture.dds": {
+    "dds_sha256": "e95452a48987fee7839dd8500ff591b438a841134b28723d32e6adac82b62f25",
+    "png_sha256": "3e26ad27119a57b83337b22b58f8897dc10cbe726fe7c021f23738750486b80e",
+    "review": "confirmed-in-game"
+  },
+  "Xrd777/Battle/UI/Sprite/T_UI_Battle_07_texture.dds": {
+    "dds_sha256": "819aab8eaeb8c09227430a54bf97be46ff0823551ccba30e8cb55ba06bf86c72",
+    "png_sha256": "6ea0d2111073cc7084c5004c8dbe98a39da216b5e27d2d3436ae32036d1ed98d",
+    "review": "confirmed-in-game"
+  },
+  "Xrd777/UI/Title/T_UI_Title_00_texture.dds": {
+    "dds_sha256": "392235335c578b9cf055cf3276ca8c7ccdb2ea6adb2617a848a4c97dc6158a73",
+    "png_sha256": "cc686fc04bbb9c7e98c1357ba1b3017861d34df7394028bf96aea6a3e26c6ff2",
+    "review": "confirmed-in-game"
+  },
+  "Xrd777/UI/Title/T_UI_Title_01_texture.dds": {
+    "dds_sha256": "7a1db166c4b87d4b67f83d6d5aac81f306214b6e94faa3c64185f4691bc717e1",
+    "png_sha256": "fd512e69a6c3ed78cc2cf669e299d56e47cd2f3928ce234fce6656eb444fccac",
+    "review": "confirmed-in-game"
+  },
+  "Xrd777/UI/Title/T_UI_Title_Headsup.dds": {
+    "dds_sha256": "52aab03ad72dec545cb71c5d98f27702ffef9b5f9344471d77de8663a2f3fc03",
+    "png_sha256": "356a996ea24abed99e5ac317d62882a961ba924ddb856c8721058123bddc3ca8",
+    "review": "confirmed-in-game"
+  },
+  "Xrd777/UI/Title/T_UI_Title_Headsup2.dds": {
+    "dds_sha256": "692741f028d2948ff6895eaade28adac88d5c157bcfecd90d1d4f2f96b115a0a",
+    "png_sha256": "6fc64264db75ed06ba42cd1bc3e3b9e9855f08b61ed2f3b54f186c5afe48b3e8",
+    "review": "confirmed-in-game"
+  }
+}

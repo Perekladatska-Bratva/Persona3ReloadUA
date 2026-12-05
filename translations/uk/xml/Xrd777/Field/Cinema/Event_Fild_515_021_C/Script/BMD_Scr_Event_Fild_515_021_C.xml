@@ -17,22 +17,22 @@
     <Option><![CDATA[{f 0 5 254}{f 2 1}Поки що нічого не робити]]></Option>
   </Dialog>
   <Dialog id="1" name="MND_MISSING_CAT_REACT00" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Цей кіт виглядає досить незворушним.[n]{f 1 1}]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Цей кіт має досить незворушний вигляд.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="2" name="MND_MISSING_CAT_REACT01" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Цей кіт наче хмуриться.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="3" name="MND_MISSING_CAT_REACT02" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Цей кіт виглядає дуже спантеличеним.[n]{f 1 1}]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Цей кіт має дуже спантеличений вигляд.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="4" name="MND_MISSING_CAT_REACT03" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Цей кіт, здається, ось-ось подряпає мене.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="5" name="MND_MISSING_CAT_REACT04" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Цей кіт виглядає умиротвореним.[n]{f 1 1}]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Цей кіт має умиротворений вигляд.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="6" name="MND_MISSING_CAT_REACT05" type="Message">
-    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Цей кіт виглядає милим і слухняним.[n]{f 1 1}]]></Page>
+    <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Цей кіт здається милим і слухняним.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="7" name="MND_MISSING_CAT_REACT06" type="Message">
     <Page spk="FFFF"><![CDATA[{f 0 5 254}{f 2 1}Цей кіт, здається, ось-ось заплаче.[n]{f 1 1}]]></Page>
@@ -41,16 +41,16 @@
     <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 6 6 -1 50 0 0}{f 3 1 3 0 -1 5122 0 0}Га? Кошеня в такому місці?..[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="9" name="MSG_MISSING_CAT_RESCUE_1" type="Message">
-    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 6 0 -1 50 0 0}У-У будь-якому разі, ми повинні його захистити. Будь ласка, негайно поверніться до входу![n]{f 1 1}]]></Page>
+    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 6 0 -1 50 0 0}У-у будь-якому разі, ми маємо його захистити. Будь ласка, негайно поверніться до входу![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="10" name="MSG_RESCUE_GO_ENTRANCE" type="Message">
     <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 6 0 -1 50 0 0}{f 3 1 3 0 -1 5145 0 0}Зрозуміло. Я чекатиму на вас біля входу![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="11" name="MSG_RESCUE_RESERVE_MEMBE" type="Message">
-    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 6 0 -1 50 0 0}{f 3 1 3 0 -1 5145 0 0}Тоді, будь ласка, зачекайте, доки хтось із загону прийде по нього.[n]{f 1 1}]]></Page>
+    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 6 0 -1 50 0 0}{f 3 1 3 0 -1 5145 0 0}Тоді, будь ласка, зачекайте, доки хтось із загону прибуде.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="12" name="MSG_RESCUE_YUKARI_00" type="Message">
-    <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 2 1 -1 50 0 0}{f 3 1 3 0 -1 1116 0 0}Вже йду. Зачекайте секунду.[n]{f 1 1}]]></Page>
+    <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 2 1 -1 50 0 0}{f 3 1 3 0 -1 1116 0 0}Уже йду. Зачекайте секунду.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="13" name="MSG_RESCUE_JUNPEI_00" type="Message">
     <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 3 1 -1 50 0 0}{f 3 1 3 0 -1 2117 0 0}І-і-і ось мій вихід! Тримайтеся![n]{f 1 1}]]></Page>
@@ -80,7 +80,7 @@
     <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 2 1 -1 -1 0 0}{f 3 1 3 0 -1 1025 0 0}Вибач, що довелося чекати. Решту залиш мені.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="22" name="MSG_RESCUE_JUNPEI_10" type="Message">
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 3 1 -1 -1 0 0}{f 3 1 3 0 -1 2029 0 0}Гаразд, я вже тут! Дозвольте мені подбати про це, а ви йдіть![n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 3 1 -1 -1 0 0}{f 3 1 3 0 -1 2029 0 0}Гаразд, я вже тут! Далі я сам усе владнаю, а ви йдіть![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="23" name="MSG_RESCUE_SANADA_10" type="Message">
     <Page spk="0003"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 4 1 -1 -1 0 0}{f 3 1 3 0 -1 3023 0 0}Вибачте, що змусив чекати. Решту можете залишити мені. Я подбаю про нього.[n]{f 1 1}]]></Page>
@@ -92,7 +92,7 @@
     <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 6 0 -1 -1 0 0}未使用[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="26" name="MSG_RESCUE_AEGIS_10" type="Message">
-    <Page spk="0005"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 7 0 -1 -1 0 0}{f 3 1 3 0 -1 6020 0 0}Дякую за ваше терпіння. Будь ласка, дозвольте мені з цим розібратися.[n]{f 1 1}]]></Page>
+    <Page spk="0005"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 7 0 -1 -1 0 0}{f 3 1 3 0 -1 6020 0 0}Дякую за терпіння. Будь ласка, дозвольте мені з цим розібратися.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="27" name="MSG_RESCUE_AMADA_10" type="Message">
     <Page spk="0006"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 8 0 -1 -1 0 0}{f 3 1 3 0 -1 7116 0 0}Фух, вибач, що довелося чекати. Простежу, щоб кошеня повернулося цілим і неушкодженим![n]{f 1 1}]]></Page>

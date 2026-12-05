@@ -15,6 +15,7 @@ from tkinter import ttk, filedialog, messagebox
 
 import backend
 import texture_catalog
+from texture_approval import mark as mark_texture_approved, unmark as unmark_texture_approved
 from datetime import datetime
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,6 +31,8 @@ class Builder(ttk.Frame):
         self.output = None
         self.entries = {}
         self.overrides = {}
+        # Per-machine window paths and first-seen timestamps live in workspace/;
+        # reviewed texture approvals live in texture/ so Git can share them.
         self.settings_file = ROOT/'workspace/gui-settings.json'
         settings = json.loads(self.settings_file.read_text()) if self.settings_file.exists() else {}
         self.mode = tk.StringVar(value='textures')
@@ -62,7 +65,7 @@ class Builder(ttk.Frame):
         actions = ttk.Frame(self)
         actions.pack(fill='x')
         ttk.Button(actions,text='Оновити список',command=self.refresh).pack(side='left')
-        self.compile_button=ttk.Button(actions,text='PNG → DDS',command=lambda:self.start('precompile'))
+        self.compile_button=ttk.Button(actions,text='Усі PNG → DDS',command=lambda:self.start('precompile'))
         self.compile_button.pack(side='left',padx=8)
         ttk.Button(actions,text='Підставити PNG/DDS…',command=self.override).pack(side='left',padx=8)
         ttk.Button(actions,text='Скинути підстановку',command=self.reset_override).pack(side='left')
@@ -76,6 +79,7 @@ class Builder(ttk.Frame):
         self.date_kind = tk.StringVar(value='Змінено')
         self.date_range = tk.StringVar(value='Увесь час')
         self.newest = tk.BooleanVar(value=False)
+        self.status_filter = tk.StringVar(value='Усі стани')
         for label, variable, values, width in [
             ('Формат:', self.format_filter, ('Усі','PNG','DDS'), 7),
             ('Дата:', self.date_kind, ('Змінено','Вперше виявлено'), 18),
@@ -85,16 +89,31 @@ class Builder(ttk.Frame):
             box.pack(side='left')
             variable.trace_add('write',lambda *_:self.render())
         ttk.Checkbutton(filters,text='Спочатку нові',variable=self.newest,command=self.render).pack(side='left',padx=10)
+        ttk.Label(filters,text='Стан:').pack(side='left',padx=(8,4))
+        ttk.Combobox(filters,textvariable=self.status_filter,state='readonly',width=17,
+                     values=('Усі стани','Потребують уваги','Готові DDS','Лише DDS')).pack(side='left')
+        self.status_filter.trace_add('write',lambda *_:self.render())
+        selection_actions=ttk.Frame(self)
+        selection_actions.pack(anchor='w',pady=(6,0))
+        ttk.Button(selection_actions,text='Вибрати видимі',command=lambda:self.tree.selection_set(self.tree.get_children())).pack(side='left')
+        self.selected_compile_button=ttk.Button(selection_actions,text='Вибрані PNG → DDS',command=lambda:self.start('precompile_selected'))
+        self.selected_compile_button.pack(side='left',padx=8)
+        self.approve_button=ttk.Button(selection_actions,text='Позначити готовим DDS',command=self.approve_selected)
+        self.approve_button.pack(side='left',padx=8)
+        self.unapprove_button=ttk.Button(selection_actions,text='Зняти готовність',command=self.unapprove_selected)
+        self.unapprove_button.pack(side='left',padx=8)
         ttk.Label(self,text='«Вперше виявлено» — перше оновлення списку з цим файлом, а не дата копіювання в папку.').pack(anchor='w')
         tree_frame = ttk.Frame(self)
         tree_frame.pack(fill='both',expand=True,pady=8)
-        self.tree = ttk.Treeview(tree_frame,columns=('path','format','date'),show='headings',selectmode='extended',height=10)
+        self.tree = ttk.Treeview(tree_frame,columns=('path','format','date','status'),show='headings',selectmode='extended',height=10)
         self.tree.heading('path',text='Текстура — вибирайте кілька з Ctrl або Shift')
         self.tree.heading('format',text='Вхідний файл')
         self.tree.column('path',width=650)
         self.tree.column('format',width=140)
         self.tree.heading('date',text='Дата зміни')
         self.tree.column('date',width=145)
+        self.tree.heading('status',text='Стан PNG/DDS')
+        self.tree.column('status',width=180)
         scrollbar = ttk.Scrollbar(tree_frame,orient='vertical',command=self.tree.yview)
         scrollbar.pack(side='right',fill='y')
         self.tree.configure(yscrollcommand=scrollbar.set)
@@ -131,12 +150,17 @@ class Builder(ttk.Frame):
         self.render()
 
     def update_catalog(self):
+        # Keep directory scanning and hashing out of render(): search/filter
+        # changes should only redraw rows, not reread hundreds of files.
         self.metadata = texture_catalog.catalog(Path(self.fields['root'].get()),
             [*self.entries.values(), *self.overrides.values()])
+        self.texture_status = texture_catalog.texture_status(Path(self.fields['root'].get()),self.entries)
 
     def render(self):
         if not hasattr(self,'tree'):
             return
+        # Treeview loses selection when rows are removed. Restore rows still
+        # visible after filtering; hidden rows are intentionally deselected.
         selected = set(self.tree.selection())
         self.tree.delete(*self.tree.get_children())
         kind = 'seen' if self.date_kind.get()=='Вперше виявлено' else 'modified'
@@ -146,8 +170,16 @@ class Builder(ttk.Frame):
             search=self.filter.get(),fmt=self.format_filter.get(),days=days,
             date_kind=kind,newest=self.newest.get())
         for rel, source, stamp in rows:
+            state=self.texture_status.get(rel,'Невідомо')
+            selected_status=self.status_filter.get()
+            if selected_status=='Потребують уваги' and state not in ('Потрібен DDS','PNG змінено','DDS змінено','Не перевірено'):
+                continue
+            if selected_status=='Готові DDS' and state not in ('Готовий DDS','DDS відповідає PNG'):
+                continue
+            if selected_status=='Лише DDS' and state!='Лише DDS':
+                continue
             label = Path(source).suffix.upper()[1:] + (' · підстановка' if rel in self.overrides else '')
-            self.tree.insert('', 'end', iid=rel, values=(rel,label,datetime.fromtimestamp(stamp).strftime('%Y-%m-%d %H:%M')))
+            self.tree.insert('', 'end', iid=rel, values=(rel,label,datetime.fromtimestamp(stamp).strftime('%Y-%m-%d %H:%M'),state))
             if rel in selected:
                 self.tree.selection_add(rel)
         self.selection_status()
@@ -171,6 +203,38 @@ class Builder(ttk.Frame):
             self.overrides.pop(rel,None)
         self.render()
 
+    def approve_selected(self):
+        # This is the human "tested in game" decision. The hash checks in
+        # texture_approval.py invalidate it if either input changes later.
+        selected=list(self.tree.selection())
+        if not selected:
+            messagebox.showinfo('Вибір текстур','Виберіть перевірені в грі DDS.')
+            return
+        try:
+            count=mark_texture_approved(Path(self.fields['root'].get()),selected)
+        except (OSError,ValueError) as error:
+            messagebox.showerror('Готовність DDS',str(error))
+            return
+        self.update_catalog()
+        self.render()
+        self.status.set(f'Готовий DDS: {count} вибраних текстур. Під час конвертації незмінені готові DDS пропускаються.')
+
+    def unapprove_selected(self):
+        # A mistaken in-game approval can be removed without touching either
+        # texture. Subsequent conversion may then update its DDS from PNG.
+        selected=list(self.tree.selection())
+        if not selected:
+            messagebox.showinfo('Вибір текстур','Виберіть текстури, з яких потрібно зняти готовність.')
+            return
+        try:
+            count=unmark_texture_approved(Path(self.fields['root'].get()),selected)
+        except (OSError,ValueError) as error:
+            messagebox.showerror('Готовність DDS',str(error))
+            return
+        self.update_catalog()
+        self.render()
+        self.status.set(f'Знято позначку «Готовий DDS» з {count} текстур. PNG і DDS не змінено.')
+
     def selection_status(self,*_):
         if self.proc is None:
             self.status.set(f'Вибрано {len(self.tree.selection())}; показано {len(self.tree.get_children())} із {len(self.entries)} текстур.')
@@ -180,6 +244,15 @@ class Builder(ttk.Frame):
             return
         job = {key:value.get().strip() for key,value in self.fields.items()}
         job.update(mode=action or self.mode.get(),textures={rel:self.overrides.get(rel,self.entries[rel]) for rel in self.tree.selection()})
+        if job['mode']=='precompile_selected':
+            # Convert repository PNGs only. A temporary GUI override is for
+            # testing and must never overwrite the tracked DDS on disk.
+            png_root=Path(job['root'])/'texture/png'
+            job['selected_png']=[str(Path(rel).with_suffix('.png')) for rel in self.tree.selection()
+                                 if (png_root/Path(rel).with_suffix('.png')).is_file()]
+            if not job['selected_png']:
+                messagebox.showinfo('Вибір PNG','Виберіть у списку текстури, для яких є PNG у texture/png.')
+                return
         job['allow_texture_resize'] = job['mode']=='textures' and self.allow_texture_resize.get()
         self.job_mode=job['mode']
         self.compiled_count=None
@@ -208,6 +281,9 @@ class Builder(ttk.Frame):
                                     start_new_session=os.name!='nt',creationflags=flags,env=env)
         self.build_button.configure(state='disabled');self.stop_button.configure(state='normal')
         self.compile_button.configure(state='disabled')
+        self.selected_compile_button.configure(state='disabled')
+        self.approve_button.configure(state='disabled')
+        self.unapprove_button.configure(state='disabled')
         self.progress.start(12);self.status.set('Перевірка залежностей і запуск збирання…')
         proc = self.proc
         def reader():
@@ -233,10 +309,14 @@ class Builder(ttk.Frame):
                 else:
                     self.proc=None;self.progress.stop();self.build_button.configure(state='normal');self.stop_button.configure(state='disabled')
                     self.compile_button.configure(state='normal')
+                    self.selected_compile_button.configure(state='normal')
+                    self.approve_button.configure(state='normal')
+                    self.unapprove_button.configure(state='normal')
                     if self.cancelled:
                         self.status.set('Збирання скасовано. Незавершені файли не встановлюйте в гру.')
-                    elif value==0 and self.job_mode=='precompile' and self.compiled_count is not None:
-                        self.status.set(f'Готово: {self.compiled_count} PNG підготовлено в texture/dds. Наступний білд використає кеш.')
+                    elif value==0 and self.job_mode in ('precompile','precompile_selected') and self.compiled_count is not None:
+                        self.refresh()
+                        self.status.set(f'Готово: {self.compiled_count} PNG підготовлено в texture/dds. Повний білд візьме DDS.')
                         messagebox.showinfo('DDS готові','PNG з texture/png скомпільовано у texture/dds. Незмінені PNG у наступних білдах не конвертуватимуться повторно.')
                         self.output=self.active_root/'texture/dds'
                         self.status.set(f'Готово: {self.compiled_count} PNG підготовлено в texture/dds.')

@@ -12,19 +12,19 @@
     <Speaker id="8" rawBytes="46 75 75 6B 61 20 59 61 6D 61 67 69 73 68 69">Фуука Ямаґіші</Speaker>
   </Speakers>
   <Dialog id="0" name="MSG_TARTAROS_BTL_YUKARI_" type="Message">
-    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 2 2 -1 -1 0 0}{f 3 1 3 0 -1 1128 0 0}Якщо сам не відійдеш, ми змусимо![n]{f 1 1}]]></Page>
+    <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 2 2 -1 -1 0 0}{f 3 1 3 0 -1 1128 0 0}Якщо сам не відійдеш — ми змусимо![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="1" name="MSG_TARTAROS_BTL_YUKARI_" type="Message">
     <Page spk="0000"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 2 2 -1 -1 0 0}{f 3 1 3 0 -1 1117 0 0}Готові? Ходімо![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="2" name="MSG_TARTAROS_BTL_JUNPEI_" type="Message">
-    <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 3 1 -1 -1 0 0}{f 3 1 3 0 -1 2119 0 0}Уперед, загоне! Дивіться на мене![n]{f 1 1}]]></Page>
+    <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 3 1 -1 -1 0 0}{f 3 1 3 0 -1 2119 0 0}Уперед, загоне! Стежте за мною![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="3" name="MSG_TARTAROS_BTL_JUNPEI_" type="Message">
     <Page spk="0001"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 3 2 -1 -1 0 0}{f 3 1 3 0 -1 2088 0 0}Міцніший, ніж я думав... Але мене ніщо не зупинить![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="4" name="MSG_TARTAROS_BTL_SANADA_" type="Message">
-    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 4 2 -1 -1 0 0}{f 3 1 3 0 -1 3116 0 0}Вибачте, але ми прориваємося![n]{f 1 1}]]></Page>
+    <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 4 2 -1 -1 0 0}{f 3 1 3 0 -1 3116 0 0}Вибачте, але нам доведеться прорватися![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="5" name="MSG_TARTAROS_BTL_SANADA_" type="Message">
     <Page spk="0002"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 4 9 -1 -1 0 0}{f 3 1 3 0 -1 3117 0 0}Буде весело. Ну ж бо, вперед![n]{f 1 1}]]></Page>
@@ -39,7 +39,7 @@
     <Page spk="0003"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 5 2 -1 -1 0 0}{f 3 1 3 0 -1 4085 0 0}Залишаю це вам![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="9" name="MSG_TARTAR_BTL_PT_MITSUR" type="Message">
-    <Page spk="0003"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 5 2 -1 -1 0 0}{f 3 1 3 0 -1 4117 0 0}Будьте пильні! Сили ворога невідомі![n]{f 1 1}]]></Page>
+    <Page spk="0003"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 5 2 -1 -1 0 0}{f 3 1 3 0 -1 4117 0 0}Пильнуйте! Сили ворога невідомі![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="10" name="MSG_TARTAR_BTL_PT_MITSUR" type="Message">
     <Page spk="0003"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 5 0 -1 -1 0 0}{f 3 1 3 0 -1 4140 0 0}Готові? Прориватимемося силою![n]{f 1 1}]]></Page>
@@ -48,16 +48,16 @@
     <Page spk="0004"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 7 0 -1 -1 0 0}{f 3 1 3 0 -1 6007 0 0}Наближаюся до ворожої Тіні. Ліквідовую ціль.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="12" name="MSG_TARTAROS_BTL_AEGIS_1" type="Message">
-    <Page spk="0004"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 7 0 -1 -1 0 0}{f 3 1 3 0 -1 6007 0 0}Вступаю в бій. Ну ж бо, нападай, як кажуть.[n]{f 1 1}]]></Page>
+    <Page spk="0004"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 7 0 -1 -1 0 0}{f 3 1 3 0 -1 6007 0 0}Вступаю в бій. Спробуйте взяти мене, як то кажуть.[n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="13" name="MSG_TARTAROS_BTL_AEGIS_2" type="Message">
     <Page spk="0004"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 7 2 -1 -1 0 0}{f 3 1 3 0 -1 6005 0 0}Це може бути важка битва. Будьмо обережні![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="14" name="MSG_TARTAROS_BTL_AEGIS_3" type="Message">
-    <Page spk="0004"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 7 2 -1 -1 0 0}{f 3 1 3 0 -1 6118 0 0}Я викладуся на повну, тож працюймо разом![n]{f 1 1}]]></Page>
+    <Page spk="0004"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 7 2 -1 -1 0 0}{f 3 1 3 0 -1 6118 0 0}Я викладуся на повну, тож діймо спільно![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="15" name="MSG_TARTAROS_BTL_KOROMAR" type="Message">
-    <Page spk="0005"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 9 2 -1 -1 0 0}{f 3 1 3 0 -1 8002 0 0}Гррр... Гав![n]{f 1 1}]]></Page>
+    <Page spk="0005"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 9 2 -1 -1 0 0}{f 3 1 3 0 -1 8002 0 0}Гр-р-р... Гав![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="16" name="MSG_TARTAROS_BTL_KOROMAR" type="Message">
     <Page spk="0005"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 9 2 -1 -1 0 0}{f 3 1 3 0 -1 8002 0 0}Гр-р-р-р!..[n]{f 1 1}]]></Page>
@@ -78,9 +78,9 @@
     <Page spk="0008"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 6 2 -1 50 0 0}{f 3 1 3 0 -1 5128 0 0}Наближається ворожа Тінь![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="22" name="MSG_TARTAROS_BTL_FUKA_2" type="Message">
-    <Page spk="0008"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 6 2 -1 50 0 0}{f 3 1 3 0 -1 5128 0 0}Я підтримаю тебе! Ми пройдемо через це разом![n]{f 1 1}]]></Page>
+    <Page spk="0008"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 6 2 -1 50 0 0}{f 3 1 3 0 -1 5128 0 0}Я підтримаю тебе! Ми впораємося з цим разом![n]{f 1 1}]]></Page>
   </Dialog>
   <Dialog id="23" name="MSG_TARTAROS_BTL_FUKA_3" type="Message">
-    <Page spk="0008"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 6 1 -1 50 0 0}{f 3 1 3 0 -1 5128 0 0}Ти зможеш це зробити! Я вірю в тебе![n]{f 1 1}]]></Page>
+    <Page spk="0008"><![CDATA[{f 0 5 254}{f 2 1}{f 4 5 6 1 -1 50 0 0}{f 3 1 3 0 -1 5128 0 0}Ти зможеш! Я вірю в тебе![n]{f 1 1}]]></Page>
   </Dialog>
 </BMD>
