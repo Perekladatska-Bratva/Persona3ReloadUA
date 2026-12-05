@@ -193,6 +193,14 @@ def _read_csv(path: Path) -> List[dict]:
 
 
 def _game_hashes(root: Path, settings: Dict[str, str]) -> Dict[str, List[str]]:
+    retoc = settings.get('RETOC', '')
+    if not retoc or not Path(retoc).is_file():
+        raise SystemExit(f'RETOC не задано або файл не існує: "{retoc}". '
+                         'Вкажіть шлях до retoc у config.local.env (RETOC=...).')
+    game_paks = settings.get('GAME_PAKS', '')
+    if not game_paks or not Path(game_paks).is_dir():
+        raise SystemExit(f'GAME_PAKS не задано або це не каталог: "{game_paks}". '
+                         'Вкажіть каталог Paks гри у config.local.env (GAME_PAKS=...).')
     sys.path.insert(0, str(root / 'dev/tools/iostore'))
     from pack_linux import KEY  # noqa: E402
     from platform_process import run  # noqa: E402

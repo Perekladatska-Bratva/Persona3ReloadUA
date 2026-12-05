@@ -238,5 +238,37 @@ class CompareBuilds(unittest.TestCase):
             self.assertEqual(compare_builds.main([str(root / 'o'), str(root / 'n'), '--expected-dropped', str(csv_path)]), 1)
 
 
+class InputValidation(unittest.TestCase):
+    def test_vanilla_rejects_empty_retoc(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            with self.assertRaises(SystemExit) as cm:
+                audit._game_hashes(root, {'RETOC': '', 'GAME_PAKS': d})
+            self.assertIn('RETOC', str(cm.exception))
+
+    def test_vanilla_rejects_missing_retoc_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(SystemExit) as cm:
+                audit._game_hashes(Path(d), {'RETOC': str(Path(d) / 'nope'), 'GAME_PAKS': d})
+            self.assertIn('RETOC', str(cm.exception))
+
+    def test_vanilla_rejects_bad_game_paks(self):
+        with tempfile.TemporaryDirectory() as d:
+            retoc = put(Path(d) / 'retoc')
+            with self.assertRaises(SystemExit) as cm:
+                audit._game_hashes(Path(d), {'RETOC': str(retoc), 'GAME_PAKS': str(Path(d) / 'none')})
+            self.assertIn('GAME_PAKS', str(cm.exception))
+
+    def test_compare_builds_missing_dir_exits_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            put(root / 'o/replacements.json', b'[]')
+            for argv in ([str(root / 'o'), str(root / 'missing')], ['', str(root / 'o')],
+                         [str(root / 'o'), str(root)]):
+                with self.assertRaises(SystemExit) as cm:
+                    compare_builds.main(argv)
+                self.assertEqual(cm.exception.code, 2)
+
+
 if __name__ == '__main__':
     unittest.main()

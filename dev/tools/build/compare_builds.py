@@ -60,6 +60,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument('new')
     ap.add_argument('--expected-dropped', help='vanilla-check.csv: identical-ресурси, яких немає в новій збірці за задумом')
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    for label, d in (('старої', args.old), ('нової', args.new)):
+        if not d or not (Path(d) / 'replacements.json').is_file():
+            print(f'Каталог звітів {label} збірки не існує або не містить replacements.json: "{d}"',
+                  file=sys.stderr)
+            raise SystemExit(2)
     dropped = read_expected_dropped(Path(args.expected_dropped)) if args.expected_dropped else None
     filtered: List[str] = []
     messages = compare(Path(args.old), Path(args.new), dropped, filtered)
