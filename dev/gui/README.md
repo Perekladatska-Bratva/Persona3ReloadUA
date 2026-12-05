@@ -5,10 +5,10 @@ Windows: подвійний клік на `dev/scripts/windows/build_gui.bat`.
 
 Потрібні Python 3.11+ з Tkinter і Pillow, інструментарій репозиторія та
 встановлена гра. На Windows вкажіть Windows-версію `retoc.exe`; Linux-бінарник
-з репозиторія на Windows не працюватиме. Повний Windows-білд потребує .NET 8 SDK.
+з репозиторія на Windows не працюватиме. Повна збірка потребує .NET 8 SDK.
 Після встановлення Python на Windows можна запустити
 `dev/scripts/windows/install_gui_dependencies.bat`, щоб встановити Pillow.
-Повний Linux-білд використовує наявні Bash/Wine/.NET-скрипти.
+Повна збірка на обох ОС запускає оркестратор `dev/tools/build/build_mod.py` (на Linux це `dev/scripts/linux/build_mod.sh`, на Windows — `dev\scripts\windows\build_mod.bat`); GUI не містить власної послідовності етапів.
 
 ## Тест текстур
 
@@ -43,7 +43,7 @@ UAsset/ubulk, конвертера, Pillow чи платформної бібл�
 
 ## Повний мод
 
-Використовує переклади з `translations/uk`, текстури з `texture` та звичайний
+Запускає той самий оркестратор, що й `build_mod.sh` / `build_mod.bat` (staging у `build/staging`, статичні ресурси з `mod/static/`). Використовує переклади з `translations/uk`, текстури з `texture` та звичайний
 пакувальник із виправленнями сейвів і висоти діалогів. Підстановки окремих
 файлів у таблиці не застосовуються в цьому режимі.
 

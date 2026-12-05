@@ -1,5 +1,6 @@
 import importlib.util
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,19 +44,20 @@ class GuiBuildTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'import errors'):
                 backend.run(['python3','-c','print("Done: 3 errors")'],Path(d),{})
 
-    def test_windows_full_pipeline_commands(self):
+    def test_full_mode_calls_orchestrator_on_both_platforms(self):
         with tempfile.TemporaryDirectory() as d:
+            job = {'mode': 'full', 'root': d, 'retoc': 'r', 'game_paks': 'g', 'font_pak': 'f'}
             root = Path(d)
-            for folder in ('translations/uk/xml','translations/uk/dt_xml'):
-                (root/folder).mkdir(parents=True)
-                (root/folder/'test.xml').write_text('<root/>')
-            with patch.object(backend.shutil,'which',return_value='dotnet'), patch.object(backend,'run') as run:
-                backend.full_windows(root,{})
-            commands = [c.args[0] for c in run.call_args_list]
-            self.assertEqual(len(commands),5)
-            self.assertEqual(commands[0][:2],['dotnet','build'])
-            self.assertTrue(str(commands[2][0]).endswith('P3RBmdTool.exe'))
-            self.assertFalse(any(str(c[0]) in ('bash','wine','prlimit','timeout') for c in commands))
+            for name in ('posix', 'nt'):
+                with patch.object(backend.os, 'name', name), \
+                        patch.object(backend, 'preflight', return_value=root), \
+                        patch.object(backend, 'environment', return_value={}), \
+                        patch.object(backend, 'run') as run:
+                    backend.main(job)
+                argv = [str(a) for a in run.call_args.args[0]]
+                self.assertTrue(argv[-2].endswith('build_mod.py'), argv)
+                self.assertEqual(argv[-1], '--skip-png')
+                self.assertEqual(argv[0], sys.executable)
 
 
 if __name__ == '__main__':unittest.main()

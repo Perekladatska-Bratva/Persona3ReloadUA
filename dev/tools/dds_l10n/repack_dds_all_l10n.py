@@ -16,7 +16,8 @@ DDS_ROOT = os.environ.get('P3R_DDS_INPUT', os.path.join(MOD_ROOT, 'texture', 'dd
 DEFAULT_SOURCE = os.path.join(SCRIPT_DIR, 'source')
 FALLBACK_CONTENT_ROOT = os.path.join(SCRIPT_DIR, 'fallback_content')
 FALLBACK_EN_ROOT = os.path.join(SCRIPT_DIR, 'fallback_l10n_en')
-OUT_CONTENT_ROOT = os.path.join(MOD_ROOT, 'UnrealEssentials', 'P3R', 'Content')
+STAGING_ROOT = os.environ.get('P3R_STAGING') or os.path.join(MOD_ROOT, 'build', 'staging')
+OUT_CONTENT_ROOT = os.path.join(STAGING_ROOT, 'P3R', 'Content')
 OUT_EN_ROOT = os.path.join(OUT_CONTENT_ROOT, 'L10N', 'en')
 
 
@@ -90,6 +91,10 @@ def main():
     require_file(TEX_TOOL, 'texture tool')
     require_dir(DDS_ROOT, 'DDS root')
     require_dir(DEFAULT_SOURCE, 'source root')
+    # Fresh staging may not exist yet; create the allowed output roots (never wipes).
+    require_allowed_write_target(OUT_CONTENT_ROOT, 'base Content output root')
+    require_allowed_write_target(OUT_EN_ROOT, 'L10N/en output root')
+    os.makedirs(OUT_EN_ROOT, exist_ok=True)
     require_dir(OUT_CONTENT_ROOT, 'base Content output root')
     require_dir(OUT_EN_ROOT, 'L10N/en output root')
 

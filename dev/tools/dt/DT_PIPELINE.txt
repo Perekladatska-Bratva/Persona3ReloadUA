@@ -6,7 +6,7 @@ Translators edit only:
 
 Use:
   export_dt_xml.bat   Rebuilds dt_xml from tools\dt\source
-  repack_dt.bat       Imports dt_xml into UnrealEssentials\P3R\Content\L10N\en
+  repack_dt.bat       Imports dt_xml into build\staging\P3R\Content\L10N\en
 
 DT uassets are written to L10N\en because UI DT replacements are only picked up there.
 

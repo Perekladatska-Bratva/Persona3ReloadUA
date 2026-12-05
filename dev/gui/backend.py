@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -100,7 +99,7 @@ def preflight(job):
 def texture_build(job, root, env):
     # A texture test stages assets in build/, writes the result to dist/ and
     # may populate the conversion cache in workspace/. It does not rewrite
-    # the ordinary cooked resources in UnrealEssentials.
+    # the committed static resources in mod/static.
     sys.path.insert(0, str(root/'dev/tools/UE4-DDS-Tools/src'))
     import p3rtex
     sys.path.insert(0,str(root/'dev/tools/dds_l10n'))
@@ -131,34 +130,6 @@ def texture_build(job, root, env):
     shutil.rmtree(work)
 
 
-def full_windows(root, env):
-    for folder in ('translations/uk/xml','translations/uk/dt_xml'):
-        files = list((root/folder).rglob('*.xml'))
-        if not files:
-            raise ValueError('Немає перекладів: '+folder)
-        for p in files:
-            ET.parse(p)
-    if not shutil.which('dotnet'):
-        raise ValueError('Для повного білда встановіть .NET 8 SDK')
-    print('Етап 1/5: збирання DT-інструмента', flush=True)
-    dll_dir = root/'dev/tools/dt/linux'
-    run(['dotnet','build',root/'dev/instruments/P3RDtTool/P3RDtTool.Linux.csproj',
-         '-c','Release','-o',dll_dir,'--ignore-failed-sources','-p:NuGetAudit=false',
-         '-p:BaseIntermediateOutputPath='+str(root/'build/dt-tool/obj')+os.sep], root, env)
-    output = root/'UnrealEssentials/P3R/Content/L10N/en'
-    output.mkdir(parents=True, exist_ok=True)
-    print('Етап 2/5: імпорт DT', flush=True)
-    run(['dotnet',dll_dir/'P3RDtTool.dll','--batch-import-xml',root/'translations/uk/dt_xml',
-         root/'dev/tools/dt/source',output,'--force'], root, env)
-    print('Етап 3/5: імпорт BMD', flush=True)
-    run([root/'dev/tools/bmd/P3RBmdTool.exe','--batch-import-xml',root/'translations/uk/xml',
-         root/'dev/tools/dds_l10n/source',output,'--force'], root, env)
-    print('Етап 4/5: імпорт текстур', flush=True)
-    run([sys.executable,'-u',root/'dev/tools/dds_l10n/repack_dds_all_l10n.py'], root, env)
-    print('Етап 5/5: пакування', flush=True)
-    run([sys.executable,'-u',root/'dev/tools/iostore/pack_linux.py',root/'UnrealEssentials'], root, env)
-
-
 def main(job):
     root = preflight(job)
     (root/'build').mkdir(exist_ok=True)
@@ -173,10 +144,8 @@ def main(job):
     env = environment(job)
     if job['mode'] == 'textures':
         texture_build(job, root, env)
-    elif os.name == 'nt':
-        full_windows(root, env)
     else:
-        run(['bash',root/'dev/scripts/linux/build_mod.sh','--skip-png'], root, env)
+        run([sys.executable, '-u', root/'dev/tools/build/build_mod.py', '--skip-png'], root, env)
 
 
 if __name__ == '__main__':
