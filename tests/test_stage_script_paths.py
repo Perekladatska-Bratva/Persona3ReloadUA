@@ -61,5 +61,31 @@ class StageScriptPaths(unittest.TestCase):
             self.assertNotIn('\n', text.replace('\r\n', ''), f'{name} must stay CRLF')
 
 
+class PackLinuxPrecedence(unittest.TestCase):
+    @unittest.skipUnless(sys.platform != 'win32', 'bash')
+    def test_env_overrides_config_local_env(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            script = tmp/'dev/scripts/linux/pack_linux.sh'
+            script.parent.mkdir(parents=True)
+            shutil.copy2(ROOT/'dev/scripts/linux/pack_linux.sh', script)
+            (tmp/'config.local.env').write_text('RETOC=/cfg/retoc\nGAME_PAKS=/cfg/paks\nFONT_PAK=/cfg/f.pak\n')
+            base = {k: v for k, v in os.environ.items()
+                    if k not in ('RETOC', 'GAME_PAKS', 'FONT_PAK', 'P3R_PACK_MEMORY_MB', 'P3R_PACK_TIMEOUT')}
+            base['P3R_PRINT_SETTINGS'] = '1'
+
+            def run(extra):
+                return subprocess.run(['bash', str(script)], env={**base, **extra},
+                                      capture_output=True, text=True, check=True).stdout.splitlines()
+            out = run({})
+            self.assertIn('RETOC=/cfg/retoc', out)
+            self.assertIn('GAME_PAKS=/cfg/paks', out)
+            out = run({'RETOC': '/env/retoc', 'P3R_PACK_TIMEOUT': '5'})
+            self.assertIn('RETOC=/env/retoc', out)
+            self.assertIn('GAME_PAKS=/cfg/paks', out)
+            self.assertIn('P3R_PACK_TIMEOUT=5', out)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -145,10 +145,23 @@ def compare_with_game(source: Path, rows: Iterable[AssetRow],
     return [(p, worst.get(str(Path(p).with_suffix('')), v)) for p, v in verdicts]
 
 
-def populate_static(source: Path, verdicts: Iterable[Tuple[str, str]], static: Path) -> List[str]:
+COMPOSITE_FONT = 'Xrd777/Font/Font_FOT-SkipStd-E_Font.uasset'
+
+
+def populate_static(source: Path, verdicts: Iterable[Tuple[str, str]], static: Path,
+                    categories: Optional[Dict[str, str]] = None) -> List[str]:
+    """Копіює modified/missing-in-game у static.
+
+    Рядки категорії font-duplicate пропускаються (.ufont надходять з FONT_PAK,
+    див. spec 6.3.1). CompositeFont .uasset копіюється завжди.
+    """
     content = Path(source) / 'P3R' / 'Content'
     target_root = Path(static) / 'P3R' / 'Content'
-    todo = [p for p, v in verdicts if v in ('modified', 'missing-in-game')]
+    categories = categories or {}
+    todo = [p for p, v in verdicts
+            if v in ('modified', 'missing-in-game') and categories.get(p) != 'font-duplicate']
+    if COMPOSITE_FONT not in todo and (content / COMPOSITE_FONT).is_file():
+        todo.append(COMPOSITE_FONT)
     for p in todo:  # спочатку перевірка, щоб не копіювати частково
         dst = target_root / p
         if dst.exists() and dst.read_bytes() != (content / p).read_bytes():
@@ -237,8 +250,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             summary[v] = summary.get(v, 0) + 1
         print(', '.join(f'{k} {v}' for k, v in sorted(summary.items())))
     else:
-        verdicts = [(r['path'], r['verdict']) for r in _read_csv(Path(args.report))]
-        copied = populate_static(source, verdicts, STATIC)
+        report = _read_csv(Path(args.report))
+        verdicts = [(r['path'], r['verdict']) for r in report]
+        categories = {r['path']: r.get('category', '') for r in report}
+        copied = populate_static(source, verdicts, STATIC, categories)
         print(f'Скопійовано у {STATIC}: {len(copied)}')
     return 0
 

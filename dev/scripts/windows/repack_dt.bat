@@ -11,6 +11,7 @@ if /I not "%OUT_DIR:~-7%"=="L10N\en" (
     pause
     exit /b 1
 )
+if not exist "%OUT_DIR%" mkdir "%OUT_DIR%"
 
 call "%~dp0..\..\..\dev\tools\ensure_p3r_closed.bat" || (
     echo.

@@ -99,7 +99,7 @@ def preflight(job):
 def texture_build(job, root, env):
     # A texture test stages assets in build/, writes the result to dist/ and
     # may populate the conversion cache in workspace/. It does not rewrite
-    # the ordinary cooked resources in UnrealEssentials.
+    # the committed static resources in mod/static.
     sys.path.insert(0, str(root/'dev/tools/UE4-DDS-Tools/src'))
     import p3rtex
     sys.path.insert(0,str(root/'dev/tools/dds_l10n'))

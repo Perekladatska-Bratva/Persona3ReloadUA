@@ -10,9 +10,22 @@ if [[ ${1:-} == --help ]]; then
   echo 'Outputs: dist/<time>/mod (three files), ZIP and reports. Temporary work: build/pak-builds; cleaned after verification.'
   exit 0
 fi
-if [[ -f "$root/config.local.env" ]]; then source "$root/config.local.env"; fi
+# Priority: environment > config.local.env > defaults.
+if [[ -f "$root/config.local.env" ]]; then
+  saved=()
+  for name in RETOC GAME_PAKS FONT_PAK P3R_PACK_MEMORY_MB P3R_PACK_TIMEOUT; do
+    if [[ -n ${!name+x} ]]; then saved+=("$name=${!name}"); fi
+  done
+  source "$root/config.local.env"
+  for pair in "${saved[@]}"; do export "${pair?}"; done
+fi
 export RETOC=${RETOC:-$root/dev/tools/iostore/bin/retoc}
 export GAME_PAKS=${GAME_PAKS:-$HOME/.var/app/com.valvesoftware.Steam/data/Steam/steamapps/common/P3R/P3R/Content/Paks}
 export FONT_PAK=${FONT_PAK:-$root/dev/tools/iostore/fonts.pak}
 export RAYON_NUM_THREADS=1
+if [[ ${P3R_PRINT_SETTINGS:-} == 1 ]]; then
+  printf '%s\n' "RETOC=$RETOC" "GAME_PAKS=$GAME_PAKS" "FONT_PAK=$FONT_PAK" \
+    "P3R_PACK_MEMORY_MB=${P3R_PACK_MEMORY_MB:-}" "P3R_PACK_TIMEOUT=${P3R_PACK_TIMEOUT:-}"
+  exit 0
+fi
 exec python3 "$root/dev/tools/iostore/pack_linux.py" "${1:-$staging}"

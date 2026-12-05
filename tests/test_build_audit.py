@@ -156,6 +156,25 @@ class Vanilla(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 populate_static(src, verdicts, static)
 
+    def test_populate_static_skips_font_duplicates_and_always_copies_composite_font(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = make_tree(root)
+            put(src / 'P3R/Content/Xrd777/Font/Font_FOT-SkipStd-E_Font.uasset', b'composite')
+            static = root / 'static'
+            verdicts = [('Xrd777/Font/F.ufont', 'missing-in-game'),
+                        ('Xrd777/Font/Font_FOT-SkipStd-E_Font.uasset', 'identical')]
+            cats = {'Xrd777/Font/F.ufont': 'font-duplicate'}
+            copied = populate_static(src, verdicts, static, cats)
+            self.assertEqual(copied, ['Xrd777/Font/Font_FOT-SkipStd-E_Font.uasset'])
+            self.assertFalse((static / 'P3R/Content/Xrd777/Font/F.ufont').exists())
+            # навіть без рядка у звіті; різний файл у static - помилка
+            static2 = root / 'static2'
+            self.assertEqual(populate_static(src, [], static2, {}), ['Xrd777/Font/Font_FOT-SkipStd-E_Font.uasset'])
+            put(static2 / 'P3R/Content/Xrd777/Font/Font_FOT-SkipStd-E_Font.uasset', b'other')
+            with self.assertRaises(FileExistsError):
+                populate_static(src, [], static2, {})
+
 
 class CompareBuilds(unittest.TestCase):
     def _reports(self, base: Path, sha: str = 'aa', unchanged=('u1',), excluded=('e1',)):
@@ -180,6 +199,43 @@ class CompareBuilds(unittest.TestCase):
             self.assertTrue(any('u1' in m for m in msgs))
             self.assertTrue(any('u2' in m for m in msgs))
             self.assertTrue(any('e1' in m for m in msgs))
+
+    def test_additional_assets_compared(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self._reports(root / 'o')
+            self._reports(root / 'n')
+            (root / 'o' / 'additional-assets.json').write_text(json.dumps(
+                [{'path': 'P3R/Content/X.uasset', 'template': 't', 'chunk': 'c', 'sha256': 'h1'}]))
+            msgs = compare_builds.compare(root / 'o', root / 'n')  # відсутній файл = порожня множина
+            self.assertTrue(any('additional-assets' in m and 'X.uasset' in m for m in msgs))
+            (root / 'n' / 'additional-assets.json').write_text(json.dumps(
+                [{'path': 'P3R/Content/X.uasset', 'template': 't2', 'chunk': 'c2', 'sha256': 'h1'}]))
+            self.assertEqual(compare_builds.compare(root / 'o', root / 'n'), [])
+            (root / 'n' / 'additional-assets.json').write_text(json.dumps(
+                [{'path': 'P3R/Content/X.uasset', 'sha256': 'h2'}]))
+            self.assertEqual(len(compare_builds.compare(root / 'o', root / 'n')), 2)
+
+    def test_expected_dropped_filters_only_identical_paths(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self._reports(root / 'o', unchanged=('P3R/Content/A/V.uasset', 'P3R/Content/A/W.uasset'),
+                          excluded=('P3R/Content/A/V.uasset',))
+            self._reports(root / 'n', unchanged=(), excluded=())
+            csv_path = root / 'v.csv'
+            csv_path.write_text('path,culture,category,size,verdict\n'
+                                'A/V.uasset,en,vanilla-template,1,identical\n'
+                                'A/W.uasset,en,unknown,1,modified\n', encoding='utf-8')
+            dropped = compare_builds.read_expected_dropped(csv_path)
+            self.assertEqual(dropped, {'P3R/Content/A/V.uasset'})
+            filtered = []
+            msgs = compare_builds.compare(root / 'o', root / 'n', dropped, filtered)
+            self.assertEqual(len(filtered), 2)
+            self.assertEqual(len(msgs), 1)
+            self.assertIn('W.uasset', msgs[0])
+            # без фільтра - три розбіжності
+            self.assertEqual(len(compare_builds.compare(root / 'o', root / 'n')), 3)
+            self.assertEqual(compare_builds.main([str(root / 'o'), str(root / 'n'), '--expected-dropped', str(csv_path)]), 1)
 
 
 if __name__ == '__main__':

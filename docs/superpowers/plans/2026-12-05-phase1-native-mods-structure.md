@@ -310,19 +310,20 @@ def test_build_mod_bat_exists_and_delegates(self):
 ### M1: Перевірка проти `GAME_PAKS` і наповнення `mod/static/` (вручну, Tymotei)
 
 Потрібні реальні `RETOC` і `GAME_PAKS` у `config.local.env`. Виконується на машині користувача.
+Передумови: `git status --short UnrealEssentials` порожній (джерело — закомічені файли); `GAME_PAKS` містить лише ванільні `pakchunk*.utoc` (без попередніх збірок мода).
 
 - [ ] **Step 1:** `python3 dev/tools/build/audit.py vanilla --source UnrealEssentials --out workspace/audit/vanilla-check.csv`
   Expected: звіт для 329 не-генерованих файлів (131 `vanilla-template` + 2 `font-duplicate` + 196 `unknown`) з підсумком `identical / modified / missing-in-game`.
 - [ ] **Step 2:** Переглянути `modified` разом із користувачем. Потім `python3 dev/tools/build/audit.py populate-static --source UnrealEssentials --report workspace/audit/vanilla-check.csv`
-  Expected: `mod/static/P3R/Content/Xrd777/Font/Font_FOT-SkipStd-E_Font.uasset` + усі `modified`/`missing-in-game`.
+  Expected: `mod/static/P3R/Content/Xrd777/Font/Font_FOT-SkipStd-E_Font.uasset` (завжди) + усі `modified`/`missing-in-game`, окрім рядків `font-duplicate` (`.ufont` пропускаються, див. spec §6.3.1).
 - [ ] **Step 3: Commit** `feat(mod): add static resources not produced by the build` (лише `mod/static/`).
 
 ### M2: Перевірна збірка (вручну)
 
-- [ ] **Step 1 (старе):** на `main` (окремий `git worktree` у `workspace/verify-main`) `./dev/scripts/linux/build_mod.sh --skip-png` → запам'ятати `dist/<час-A>/reports`.
+- [ ] **Step 1 (старе):** `git worktree add --detach workspace/verify-main $(git merge-base HEAD origin/main)`; у ньому `FONT_PAK` не задавати (або вказати його власний `dev/tools/iostore/fonts.pak`) і виконати `./dev/scripts/linux/build_mod.sh --skip-png` → запам'ятати `workspace/verify-main/dist/<час-A>/reports`.
 - [ ] **Step 2 (нове):** на гілці `./dev/scripts/linux/build_mod.sh --skip-png` → `dist/<час-B>/reports`.
-- [ ] **Step 3:** `python3 dev/tools/build/compare_builds.py <A>/reports <B>/reports`
-  Expected: `Розбіжностей немає`, код 0. Будь-яка розбіжність → зупинка, розбір з користувачем, без переходу до Task 7.
+- [ ] **Step 3:** `python3 dev/tools/build/compare_builds.py <A>/reports <B>/reports --expected-dropped workspace/audit/vanilla-check.csv`
+  Expected: `replacements` і `additional-assets` ідентичні; відрізняються лише відфільтровані `identical`-ресурси (кількість виводиться), решта — `Збірки ідентичні.`, код 0. Будь-яка інша розбіжність → зупинка, розбір з користувачем, без переходу до Task 7.
 
 ---
 

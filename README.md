@@ -267,7 +267,7 @@ Windows GUI потребує Windows-версії `retoc.exe`, шрифтово�
 ## Аудит і порівняння збірок
 
 - `python3 dev/tools/build/audit.py inventory|vanilla|populate-static` — інвентаризація ресурсів, звірка з оригінальними ресурсами гри та наповнення `mod/static/`; звіти пишуться в `workspace/audit/`.
-- `python3 dev/tools/build/compare_builds.py` — порівняння двох збірок (вмісту `mod/`).
+- `python3 dev/tools/build/compare_builds.py <old-reports> <new-reports> [--expected-dropped workspace/audit/vanilla-check.csv]` — порівняння звітів двох збірок (`dist/<час>/reports`: `replacements.json`, `additional-assets.json`, `unchanged-assets.json`, `excluded-assets.json`). `--expected-dropped` відфільтровує лише очікувані розбіжності: `identical`-ресурси зі звіту `audit.py vanilla`, яких за задумом немає в новій збірці. Код виходу 0 — розбіжностей немає.
 
 ## Результати збірки
 
