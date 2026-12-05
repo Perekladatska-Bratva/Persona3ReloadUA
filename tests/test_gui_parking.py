@@ -175,6 +175,135 @@ class ParkingTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             parking.install_full(self.root, self.mods, self.mod)
 
+    def test_corrupt_state_gives_clear_error(self):
+        sp = self.root / 'workspace/parked-mod/state.json'
+        sp.parent.mkdir(parents=True)
+        sp.write_text('{broken', encoding='utf-8')
+        for call in (lambda: parking.state(self.root),
+                     lambda: parking.install_test(self.root, self.mods, self.mod),
+                     lambda: parking.remove_test(self.root),
+                     lambda: parking.install_full(self.root, self.mods, self.mod)):
+            with self.assertRaises(RuntimeError) as cm:
+                call()
+            self.assertIn('state.json', str(cm.exception))
+        self.assertEqual(sp.read_text(encoding='utf-8'), '{broken')
+
+    def test_symlinks_in_mods_are_refused(self):
+        (self.mods / 'real.pak').write_bytes(b'R')
+        os.symlink(self.mods / 'real.pak', self.mods / 'link.pak')
+        with self.assertRaises(RuntimeError) as cm:
+            parking.install_test(self.root, self.mods, self.mod)
+        self.assertIn('link.pak', str(cm.exception))
+        self.assertIsNone(parking.state(self.root))
+        self.assertEqual((self.mods / 'real.pak').read_bytes(), b'R')
+
+
+class _Crash(BaseException):
+    pass
+
+
+SCENARIOS = {
+    'plain': lambda mod: {'a.pak': b'AAA', 'sub/c.ucas': b'CCC'},
+    'same_name_diff': lambda mod: {'a.pak': b'AAA', parking.MOD_NAMES[0]: b'OLD0',
+                                   'sub/' + parking.MOD_NAMES[1]: b'OLD1'},
+    'same_name_identical': lambda mod: {n: (mod / n).read_bytes() for n in parking.MOD_NAMES}
+                                       | {'sub/x.pak': b'X'},
+}
+
+
+class CrashMatrixTests(unittest.TestCase):
+    def _env(self, scenario):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        root, mods, mod = base / 'repo', base / 'game' / '~mods', base / 'build'
+        for d in (root, mods, mod):
+            d.mkdir(parents=True)
+        for n in parking.MOD_NAMES:
+            (mod / n).write_bytes(b'TEST-' + n.encode())
+        files = SCENARIOS[scenario](mod)
+        for rel, data in files.items():
+            (mods / rel).parent.mkdir(parents=True, exist_ok=True)
+            (mods / rel).write_bytes(data)
+        return root, mods, mod, files
+
+    @staticmethod
+    def _snap(mods):
+        return {p.relative_to(mods).as_posix(): p.read_bytes() for p in mods.rglob('*') if p.is_file()}
+
+    def _run(self, fn, crash_at, exdev):
+        """Виконує fn; кидає _Crash на операції №crash_at. Повертає (к-сть операцій, crashed)."""
+        cnt = {'n': 0}
+
+        def tick():
+            cnt['n'] += 1
+            if crash_at is not None and cnt['n'] == crash_at:
+                raise _Crash()
+
+        def replace(src, dst, *a, **k):
+            tick()
+            if exdev and not str(src).endswith(('.tmp', '.part')):
+                raise OSError(errno.EXDEV, 'xdev')
+            return _real_replace(src, dst, *a, **k)
+
+        real_copy, real_unlink = parking.shutil.copy2, Path.unlink
+
+        def copy(*a, **k):
+            tick()
+            return real_copy(*a, **k)
+
+        def unlink(self, *a, **k):
+            tick()
+            return real_unlink(self, *a, **k)
+
+        crashed = False
+        with mock.patch('os.replace', replace), mock.patch('shutil.copy2', copy), \
+                mock.patch.object(Path, 'unlink', unlink):
+            try:
+                fn()
+            except _Crash:
+                crashed = True
+        return cnt['n'], crashed
+
+    def _finish(self, root, mods, files):
+        for _ in range(2):  # повторний запуск після відновлення теж безпечний
+            if parking.state(root) is not None:
+                parking.remove_test(root)
+        self.assertIsNone(parking.state(root))
+        self.assertEqual(self._snap(mods), files)
+
+    def test_crash_in_install_at_every_operation(self):
+        for scenario in SCENARIOS:
+            for exdev in (False, True):
+                root, mods, mod, files = self._env(scenario)
+                total, _ = self._run(lambda: parking.install_test(root, mods, mod), None, exdev)
+                self.assertGreater(total, 5)
+                for n in range(1, total + 1):
+                    with self.subTest(scenario=scenario, exdev=exdev, crash_at=n):
+                        root, mods, mod, files = self._env(scenario)
+                        _, crashed = self._run(lambda: parking.install_test(root, mods, mod), n, exdev)
+                        self.assertTrue(crashed)
+                        self._finish(root, mods, files)
+                        # після відновлення можна встановити знову
+                        parking.install_test(root, mods, mod)
+                        parking.remove_test(root)
+                        self.assertEqual(self._snap(mods), files)
+
+    def test_crash_in_remove_at_every_operation(self):
+        for scenario in SCENARIOS:
+            for exdev in (False, True):
+                root, mods, mod, files = self._env(scenario)
+                parking.install_test(root, mods, mod)
+                total, _ = self._run(lambda: parking.remove_test(root), None, exdev)
+                self.assertGreater(total, 2)
+                for n in range(1, total + 1):
+                    with self.subTest(scenario=scenario, exdev=exdev, crash_at=n):
+                        root, mods, mod, files = self._env(scenario)
+                        parking.install_test(root, mods, mod)
+                        _, crashed = self._run(lambda: parking.remove_test(root), n, exdev)
+                        self.assertTrue(crashed)
+                        self._finish(root, mods, files)
+
 
 if __name__ == '__main__':
     unittest.main()
