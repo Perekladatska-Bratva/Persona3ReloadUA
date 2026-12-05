@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -41,18 +42,32 @@ class Effective:
     record: Record | None
 
 
+_RACY_NS = 2 * 1_000_000_000
+
+
+def _hash_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open('rb') as source:
+        for block in iter(lambda: source.read(1024 * 1024), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
 def digest(path) -> str:
-    """SHA-256 of a file, memoized by (resolved path, size, mtime_ns)."""
+    """SHA-256 of a file, memoized by (path, size, mtime, inode, ctime).
+
+    Files modified within the last 2 seconds are always rehashed and never
+    stored ("racy git" rule): a same-size rewrite inside the filesystem's
+    timestamp granularity would otherwise return a stale hash.
+    """
     path = Path(path).resolve()
     st = path.stat()
-    key = (str(path), st.st_size, st.st_mtime_ns)
+    if time.time_ns() - st.st_mtime_ns < _RACY_NS:
+        return _hash_file(path)
+    key = (str(path), st.st_size, st.st_mtime_ns, st.st_ino, st.st_ctime_ns)
     cached = _DIGESTS.get(key)
     if cached is None:
-        h = hashlib.sha256()
-        with path.open('rb') as source:
-            for block in iter(lambda: source.read(1024 * 1024), b''):
-                h.update(block)
-        cached = _DIGESTS[key] = h.hexdigest()
+        cached = _DIGESTS[key] = _hash_file(path)
     return cached
 
 
@@ -99,7 +114,12 @@ def save(root, records: dict[str, Record]) -> None:
     with tempfile.NamedTemporaryFile('w', encoding='utf-8', newline='\n',
                                      dir=path.parent, delete=False) as stream:
         pending = Path(stream.name)
-        stream.write(text)
+        try:
+            stream.write(text)
+        except BaseException:
+            stream.close()
+            pending.unlink(missing_ok=True)
+            raise
     try:
         os.replace(pending, path)
     finally:

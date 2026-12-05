@@ -1,5 +1,7 @@
 import json
+import os
 import sys
+import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -63,7 +65,7 @@ class ReadinessTests(unittest.TestCase):
         make(self.root)
         mark(self.root, [REL], 'ready', by='x')
         self.assertTrue(is_ready(self.root, REL, load(self.root)))
-        (self.root / 'texture/png/A/T.png').write_bytes(b'new')
+        (self.root / 'texture/png/A/T.png').write_bytes(b'new')  # same size as b'png'
         self.assertEqual(effective(self.root, REL, load(self.root)), Effective('untested', 'ready', ANY))
 
     def test_dds_change_resets(self):
@@ -123,12 +125,34 @@ class ReadinessTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             load(self.root)
 
-    def test_digest_memoized_and_invalidated(self):
+    def test_same_size_rewrite_returns_new_hash(self):
         f = self.root / 'f.bin'
-        f.write_bytes(b'one')
+        f.write_bytes(b'aaaa')
         d1 = readiness.digest(f)
-        f.write_bytes(b'three')
+        f.write_bytes(b'bbbb')
         self.assertNotEqual(readiness.digest(f), d1)
+
+    def test_old_mtime_file_is_memoized(self):
+        f = self.root / 'f.bin'
+        f.write_bytes(b'aaaa')
+        past = time.time() - 3600
+        os.utime(f, (past, past))
+        d1 = readiness.digest(f)
+        self.assertIn(d1, readiness._DIGESTS.values())
+        calls = []
+        orig = readiness._hash_file
+        readiness._hash_file = lambda p: calls.append(p) or orig(p)
+        try:
+            self.assertEqual(readiness.digest(f), d1)
+        finally:
+            readiness._hash_file = orig
+        self.assertEqual(calls, [])
+
+    def test_recent_file_is_not_stored(self):
+        f = self.root / 'f.bin'
+        f.write_bytes(b'cccc')
+        d = readiness.digest(f)
+        self.assertNotIn(d, readiness._DIGESTS.values())
 
 
 if __name__ == '__main__':
