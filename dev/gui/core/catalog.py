@@ -18,7 +18,8 @@ _FOURCC = {b'DXT1': 'BC1', b'DXT2': 'BC2', b'DXT3': 'BC2', b'DXT4': 'BC3',
            b'ATI2': 'BC5', b'BC5U': 'BC5', b'BC5S': 'BC5'}
 _DXGI = {71: 'BC1', 72: 'BC1', 74: 'BC2', 75: 'BC2', 77: 'BC3', 78: 'BC3',
          80: 'BC4', 81: 'BC4', 83: 'BC5', 84: 'BC5', 95: 'BC6H', 96: 'BC6H',
-         98: 'BC7', 99: 'BC7', 28: 'RGBA8', 29: 'RGBA8', 87: 'BGRA8',
+         98: 'BC7', 99: 'BC7', 70: 'BC1', 76: 'BC3', 79: 'BC4',
+         82: 'BC5', 94: 'BC6H', 97: 'BC7', 28: 'RGBA8', 29: 'RGBA8', 87: 'BGRA8',
          91: 'BGRA8', 61: 'R8', 10: 'RGBA16F', 2: 'RGBA32F'}
 
 
@@ -59,8 +60,11 @@ def dds_header(path: Path) -> tuple[str, tuple[int, int] | None]:
         return '—', None
     if len(head) < 128 or head[:4] != b'DDS ':
         return '—', None
-    height, width = struct.unpack_from('<II', head, 12)
-    flags, fourcc = struct.unpack_from('<I4s', head, 80)
+    try:
+        height, width = struct.unpack_from('<II', head, 12)
+        flags, fourcc = struct.unpack_from('<I4s', head, 80)
+    except struct.error:
+        return '—', None
     if flags & 0x4:  # DDPF_FOURCC
         if fourcc == b'DX10' and len(head) >= 148:
             dxgi = struct.unpack_from('<I', head, 128)[0]
@@ -79,9 +83,12 @@ def _png_size(path: Path) -> tuple[int, int] | None:
             head = f.read(24)
     except OSError:
         return None
-    if head[:8] != b'\x89PNG\r\n\x1a\n':
+    if len(head) < 24 or head[:8] != b'\x89PNG\r\n\x1a\n':
         return None
-    return struct.unpack_from('>II', head, 16)
+    try:
+        return struct.unpack_from('>II', head, 16)
+    except struct.error:
+        return None
 
 
 def _scan(base: Path, suffix: str) -> dict[str, Path]:

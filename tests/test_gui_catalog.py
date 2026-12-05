@@ -79,6 +79,27 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual((rows['a.dds'].fmt, rows['a.dds'].size), ('BC7', (16, 8)))
         self.assertEqual(rows['b.dds'].fmt, 'BC3')
 
+    def test_truncated_headers_do_not_crash(self):
+        (self.root/'texture/png/p').mkdir(parents=True)
+        (self.root/'texture/png/p/t.png').write_bytes(b'\x89PNG\r\n\x1a\n'+b'\0'*5)
+        make_template(self.root, 'p/t.dds')
+        d = self.root/'texture/dds/p'; d.mkdir(parents=True)
+        (d/'c.dds').write_bytes(b'DDS '+b'\0'*20)
+        (d/'g.dds').write_bytes(b'garbage')
+        for n in ('c', 'g'):
+            make_template(self.root, f'p/{n}.dds')
+        rows = self.rows()
+        self.assertEqual(sorted(rows), ['p/c.dds', 'p/g.dds', 'p/t.dds'])
+        self.assertIsNone(rows['p/t.dds'].size)
+        for n in ('c', 'g'):
+            self.assertEqual((rows[f'p/{n}.dds'].fmt, rows[f'p/{n}.dds'].size), ('—', None))
+
+    def test_typeless_dxgi(self):
+        make_dds(self.root/'texture/dds/a.dds'); make_template(self.root, 'a.dds')
+        p = self.root/'texture/dds/a.dds'
+        b = bytearray(p.read_bytes()); struct.pack_into('<I', b, 128, 97); p.write_bytes(bytes(b))
+        self.assertEqual(self.rows()['a.dds'].fmt, 'BC7')
+
     def _sample(self):
         for rel in ('X/UI/a.dds', 'X/UI/b.dds', 'X/Menu/c.dds', 'Y/d.dds'):
             make_dds(self.root/'texture/dds'/rel); make_template(self.root, rel)
