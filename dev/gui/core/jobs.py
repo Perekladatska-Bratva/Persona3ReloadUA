@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import subprocess
 import sys
@@ -15,10 +16,10 @@ _MOD_SUFFIXES = ('.pak', '.utoc', '.ucas')
 
 def parse_line(line: str) -> Optional[dict]:
     """JSON-подія з рядка `@@P3R {...}` або None (звичайний рядок журналу)."""
-    line = line.strip()
-    if not line.startswith(EVENT_PREFIX.strip()):
+    line = line.rstrip('\r\n')
+    if not line.startswith(EVENT_PREFIX):
         return None
-    payload = line[len(EVENT_PREFIX.strip()):].strip()
+    payload = line[len(EVENT_PREFIX):]
     try:
         data = json.loads(payload)
     except ValueError:
@@ -63,7 +64,7 @@ def texture_test_command(root, settings: Dict[str, str], textures: Dict[str, Pat
 def uncommitted_textures(root) -> Optional[List[str]]:
     """Змінені/нові файли в texture/ (шляхи від кореня репозиторію); None — git недоступний."""
     try:
-        proc = subprocess.run(['git', '-C', str(root), 'status', '--porcelain', '-z', '--', 'texture/'],
+        proc = subprocess.run(['git', '-C', str(root), 'status', '--porcelain', '-z', '-uall', '--', 'texture/'],
                               capture_output=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -84,12 +85,17 @@ def uncommitted_textures(root) -> Optional[List[str]]:
     return result
 
 
+def _name_key(name: str):
+    m = re.fullmatch(r'(.*?)(?:-(\d+))?', name)
+    return (m.group(1), int(m.group(2) or 0))
+
+
 def latest_mod_dir(root) -> Optional[Path]:
     dist = Path(root) / 'dist'
     if not dist.is_dir():
         return None
     for d in sorted((p for p in dist.iterdir() if p.is_dir() and not p.name.endswith('.pending')),
-                    key=lambda p: p.name, reverse=True):
+                    key=lambda p: _name_key(p.name), reverse=True):
         mod = d / 'mod'
         if mod.is_dir() and all(any(f.suffix == s for f in mod.iterdir() if f.is_file())
                                 for s in _MOD_SUFFIXES):

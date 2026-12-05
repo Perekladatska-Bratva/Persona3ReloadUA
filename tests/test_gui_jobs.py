@@ -28,6 +28,9 @@ class JobsTests(unittest.TestCase):
         self.assertIsNone(jobs.parse_line('plain log'))
         self.assertIsNone(jobs.parse_line('@@P3R {broken'))
         self.assertIsNone(jobs.parse_line('@@P3R [1]'))
+        self.assertIsNone(jobs.parse_line(' @@P3R {"a":1}'))
+        self.assertIsNone(jobs.parse_line('@@P3R{"a":1}'))
+        self.assertEqual(jobs.parse_line('@@P3R {"a":1}\r\n'), {'a': 1})
 
     def test_full_build_command(self):
         script = str(self.root / 'dev/tools/build/build_mod.py')
@@ -91,6 +94,17 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(sorted(jobs.uncommitted_textures(self.root)),
                          ['texture/dds/keep.dds', 'texture/dds/new.dds', 'texture/dds/renamed.dds'])
 
+    def test_uncommitted_textures_new_directory(self):
+        git(self.root, 'init', '-q')
+        (self.root / 'texture').mkdir()
+        (self.root / 'texture/a.dds').write_bytes(b'1')
+        git(self.root, 'add', '.')
+        git(self.root, 'commit', '-qm', 'i')
+        d = self.root / 'texture/dds/нова'
+        d.mkdir(parents=True)
+        (d / 'ф айл.dds').write_bytes(b'x')
+        self.assertEqual(jobs.uncommitted_textures(self.root), ['texture/dds/нова/ф айл.dds'])
+
     def test_uncommitted_textures_unavailable(self):
         with mock.patch.object(jobs.subprocess, 'run', side_effect=FileNotFoundError):
             self.assertIsNone(jobs.uncommitted_textures(self.root))
@@ -116,6 +130,9 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(jobs.latest_mod_dir(self.root), newest)
         n2 = self._mod('20260102-000000-2')
         self.assertEqual(jobs.latest_mod_dir(self.root), n2)
+        n10 = self._mod('20260102-000000-10')
+        self._mod('20260102-000000-9')
+        self.assertEqual(jobs.latest_mod_dir(self.root), n10)
 
 
 if __name__ == '__main__':
