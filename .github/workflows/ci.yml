@@ -116,5 +116,15 @@ jobs:
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -p "test_*.py" -v
 
+      - name: Compile build orchestrator
+        run: python3 -m py_compile dev/tools/build/*.py
+
+      - name: Check build orchestrator inputs
+        run: python3 dev/tools/build/build_mod.py --check-only
+
+      - name: Root is clean
+        if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
+        run: test ! -e ModConfig.json && test ! -e icon.png && test ! -e UnrealEssentials
+
       - name: Check Linux shell script syntax
         run: bash -n dev/scripts/linux/*.sh

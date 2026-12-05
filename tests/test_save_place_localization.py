@@ -1,6 +1,7 @@
 """Save-name conversion must preserve every original language and row identity."""
 from pathlib import Path
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,9 +13,38 @@ sys.path.insert(0,str(ROOT/'dev/tools/dt'))
 from save_place_localization import build_converter, read_place_table, read_conversion_table
 PLACE=ROOT/'dev/tools/dt/source/Xrd777/Field/Data/DataTable/Texts/DT_FldPlaceName.uasset'
 CONVERTER=ROOT/'dev/tools/dt/save-localize-source/Xrd777/UI/Tables/SaveDataLocalize/DT_FldPlaceNameConvert.uasset'
-TRANSLATED=ROOT/'UnrealEssentials/P3R/Content/L10N/en/Xrd777/Field/Data/DataTable/Texts/DT_FldPlaceName.uasset'
+STAGING=ROOT/'build/staging/P3R/Content/L10N/en'
+DT_REL='Xrd777/Field/Data/DataTable/Texts/DT_FldPlaceName.uasset'
+DLL=ROOT/'dev/tools/dt/linux/P3RDtTool.dll'
+TRANSLATED=STAGING/DT_REL
 
 class SavePlaceTest(unittest.TestCase):
+    translated=TRANSLATED
+    _tmp=None
+
+    @classmethod
+    def setUpClass(cls):
+        # The translated table is build output; use staging when present,
+        # otherwise generate it from the Ukrainian DT XML with the DT tool.
+        if TRANSLATED.is_file():
+            return
+        if not DLL.is_file() or shutil.which('dotnet') is None:
+            cls.translated=None
+            return
+        cls._tmp=tempfile.TemporaryDirectory()
+        out=Path(cls._tmp.name)/'L10N/en'
+        out.mkdir(parents=True)
+        result=subprocess.run(['dotnet',str(DLL),'--batch-import-xml',str(ROOT/'translations/uk/dt_xml'),
+                               str(ROOT/'dev/tools/dt/source'),str(out),'--force'],capture_output=True,text=True)
+        if result.returncode!=0:
+            raise RuntimeError('DT import failed: '+result.stdout+result.stderr)
+        cls.translated=out/DT_REL
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
     def test_no_translation_preserves_converter_bytes(self):
         with tempfile.TemporaryDirectory() as folder:
             target=Path(folder)/'converter.uasset'
@@ -25,7 +55,9 @@ class SavePlaceTest(unittest.TestCase):
     def test_original_languages_and_school_mapping_retained(self):
         with tempfile.TemporaryDirectory() as folder:
             target=Path(folder)/'converter.uasset'
-            result=build_converter(PLACE,TRANSLATED,CONVERTER,target)
+            if self.translated is None:
+                self.skipTest('P3RDtTool.dll не зібрано')
+            result=build_converter(PLACE,self.translated,CONVERTER,target)
             _,_,before=read_conversion_table(CONVERTER.read_bytes())
             _,_,after=read_conversion_table(target.read_bytes())
             self.assertEqual([r['bytes'] for r in before],[r['bytes'] for r in after[:len(before)]])
@@ -33,12 +65,14 @@ class SavePlaceTest(unittest.TestCase):
             self.assertIn((2,'Будівля школи'),pairs)
             self.assertIn((3,'Будівля школи'),pairs)
             self.assertIn((24,'Станція «Іватодай»'),pairs)
-            _,_,place_rows=read_place_table(TRANSLATED.read_bytes())
+            _,_,place_rows=read_place_table(self.translated.read_bytes())
             self.assertEqual(next(r['value'] for r in place_rows if r['index']==2),'Будівля школи')
             self.assertTrue(result['original_rows_byte_identical'])
             self.assertEqual(len({r['key'] for r in after}),len(after))
 
     def test_scanner_recovers_school_building_and_noop_is_identical(self):
+        if not DLL.is_file() or shutil.which('dotnet') is None:
+            self.skipTest('P3RDtTool.dll або dotnet недоступні')
         with tempfile.TemporaryDirectory() as folder:
             xml=Path(folder)/'export.xml';output=Path(folder)/'noop.uasset'
             def run(*args):
