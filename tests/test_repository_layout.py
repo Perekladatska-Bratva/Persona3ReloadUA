@@ -16,6 +16,13 @@ class RepositoryLayoutTests(unittest.TestCase):
             m = pattern.search(p.read_text(errors='replace'))
             self.assertIsNone(m, msg=f'{p}: {m.group(0) if m else ""}')
 
+    def test_root_has_no_reloaded_artifacts(self):
+        for name in ('ModConfig.json', 'icon.png', 'UnrealEssentials'):
+            self.assertFalse((ROOT / name).exists(), name)
+
+    def test_static_font_is_present(self):
+        self.assertTrue((ROOT / 'mod/static/P3R/Content/Xrd777/Font/Font_FOT-SkipStd-E_Font.uasset').is_file())
+
     def test_readme_documents_native_install(self):
         text = (ROOT / 'README.md').read_text(encoding='utf-8')
         self.assertIn('~mods/', text)

@@ -15,3 +15,6 @@ core.*
 /dist/
 /.cache/
 /workspace/
+/UnrealEssentials/
+/.superpowers/
+/dev/tools/retoc/
