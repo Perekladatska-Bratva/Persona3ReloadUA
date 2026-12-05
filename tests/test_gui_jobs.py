@@ -133,6 +133,9 @@ class JobsTests(unittest.TestCase):
         n10 = self._mod('20260102-000000-10')
         self._mod('20260102-000000-9')
         self.assertEqual(jobs.latest_mod_dir(self.root), n10)
+        self._mod('garbage')
+        n5 = self._mod('20260102-000005')
+        self.assertEqual(jobs.latest_mod_dir(self.root), n5)
 
 
 if __name__ == '__main__':

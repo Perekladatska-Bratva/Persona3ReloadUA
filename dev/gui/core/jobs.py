@@ -85,16 +85,19 @@ def uncommitted_textures(root) -> Optional[List[str]]:
     return result
 
 
+_DIST_RE = re.compile(r'(\d{8}-\d{6})(?:-(\d+))?')
+
+
 def _name_key(name: str):
-    m = re.fullmatch(r'(.*?)(?:-(\d+))?', name)
-    return (m.group(1), int(m.group(2) or 0))
+    m = _DIST_RE.fullmatch(name)
+    return (m.group(1), int(m.group(2) or 0)) if m else None
 
 
 def latest_mod_dir(root) -> Optional[Path]:
     dist = Path(root) / 'dist'
     if not dist.is_dir():
         return None
-    for d in sorted((p for p in dist.iterdir() if p.is_dir() and not p.name.endswith('.pending')),
+    for d in sorted((p for p in dist.iterdir() if p.is_dir() and _name_key(p.name)),
                     key=lambda p: _name_key(p.name), reverse=True):
         mod = d / 'mod'
         if mod.is_dir() and all(any(f.suffix == s for f in mod.iterdir() if f.is_file())
