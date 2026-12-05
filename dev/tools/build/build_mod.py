@@ -1,0 +1,332 @@
+"""Повна збірка мода: PNG → DDS (опційно), DT, BMD, DDS, пакування з build/staging."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from build.localenv import load_settings  # noqa: E402
+from build.paths import BUILD_ROOT, ROOT, STATIC, staging_dir  # noqa: E402
+from build.staging import MISSING_STATIC, prepare_staging  # noqa: E402
+
+HELP = '''Джерела: translations/uk/dt_xml, translations/uk/xml та texture/dds і texture/png у репозиторії.
+Послідовність: DT-інструмент → DT → BMD → DDS → пакування (з build/staging).
+Перед збиранням: 1 — оновити DDS із PNG (звичайна якість), 2 або Enter — пропустити.
+Без термінала запит пропускається; --convert-png явно вмикає конвертацію.
+При помилці збирання зупиняється; етап і його журнал показуються в повідомленні.
+Результат: dist/<час>/Persona3ReloadUA.zip і mod/ із трьома файлами.'''
+DIAGNOSTIC_ENV = ('P3R_DIAGNOSTIC_ASSETS_FILE', 'P3R_EXTRA_EXCLUSIONS_FILE',
+                  'P3R_EXCLUSIONS_FILE', 'P3R_INCLUDE_DT_TEXT')
+REQUIRED = {'posix': ('python3', 'dotnet', 'wine', 'winepath', 'timeout', 'prlimit'), 'nt': ('dotnet',)}
+PNG_TITLE = 'PNG → DDS — Оновлення текстур перед збиранням'
+TITLES = {'dt-tool': '1/5 — Збирання DT-інструмента', 'dt': '2/5 — Імпорт DT XML',
+          'bmd': '3/5 — Імпорт BMD XML', 'dds': '4/5 — Імпорт DDS-текстур', 'pack': '5/5 — Пакування мода'}
+ERROR_COUNT = re.compile(r'\b[1-9][0-9]*\s+errors?\b', re.I)
+ERROR_PREFIX = re.compile(r'\s*(?:ERROR:|FAIL:|READ FAIL:|PARSE FAIL:|EXPORT FAIL:)')
+COMPLETED = 'Completed: THREE mod files in '
+EVENT_PREFIX = '@@P3R '
+PNG_CODE = ('import sys; from pathlib import Path; root=Path(sys.argv[1]); '
+            'sys.path.insert(0,str(root/"dev/tools/dds_l10n")); '
+            'from texture_cache import precompile; precompile(root)')
+
+
+@dataclass
+class Stage:
+    key: str
+    title: str
+    argv: List[str]
+    env: Dict[str, str] = field(default_factory=dict)
+
+
+class BuildFailed(Exception):
+    def __init__(self, key: str, title: str, message: str, log: Optional[Path] = None, code: int = 1):
+        super().__init__(message)
+        self.key, self.title, self.message, self.log, self.code = key, title, message, log, code
+
+
+def plan_stages(root: Path, platform: str, convert_png: bool, staging: Path,
+                dds_dir: Optional[Path] = None) -> List[Stage]:
+    root, staging = Path(root), Path(staging)
+    dds_dir = Path(dds_dir) if dds_dir is not None else root / 'texture/dds'
+    dll = root / 'dev/tools/dt/linux/P3RDtTool.dll'
+    base = {'P3R_STAGING': str(staging)}
+    stages: List[Stage] = []
+    if convert_png:
+        stages.append(Stage('png-precompile', PNG_TITLE, [sys.executable, '-u', '-c', PNG_CODE, str(root)],
+                            dict(base, PYTHONIOENCODING='utf-8')))
+    if platform == 'nt':
+        out = str(staging / 'P3R/Content/L10N/en')
+        py = dict(base, PYTHONIOENCODING='utf-8')
+        settings = load_settings(root, os.environ)
+        argvs = {
+            'dt-tool': ['dotnet', 'build', str(root / 'dev/instruments/P3RDtTool/P3RDtTool.Linux.csproj'),
+                        '-c', 'Release', '-o', str(dll.parent), '--ignore-failed-sources', '-p:NuGetAudit=false',
+                        '-p:BaseIntermediateOutputPath=' + str(root / 'build/dt-tool/obj') + os.sep],
+            'dt': ['dotnet', str(dll), '--batch-import-xml', str(root / 'translations/uk/dt_xml'),
+                   str(root / 'dev/tools/dt/source'), out, '--force'],
+            'bmd': [str(root / 'dev/tools/bmd/P3RBmdTool.exe'), '--batch-import-xml',
+                    str(root / 'translations/uk/xml'), str(root / 'dev/tools/dds_l10n/source'), out, '--force'],
+            'dds': [sys.executable, '-u', str(root / 'dev/tools/dds_l10n/repack_dds_all_l10n.py')],
+            'pack': [sys.executable, '-u', str(root / 'dev/tools/iostore/pack_linux.py'), str(staging)],
+        }
+        envs = {'dt-tool': base, 'dt': base, 'bmd': base, 'dds': dict(py, P3R_DDS_INPUT=str(dds_dir)),
+                'pack': dict(py, RAYON_NUM_THREADS='1',
+                             **{k: settings[k] for k in ('RETOC', 'GAME_PAKS', 'FONT_PAK')})}
+    else:
+        scripts = root / 'dev/scripts/linux'
+        argvs = {
+            'dt-tool': ['bash', str(scripts / 'build_dt_tool.sh')],
+            'dt': ['bash', str(scripts / 'repack_linux.sh'), 'dt', str(root / 'translations/uk/dt_xml'), '--force'],
+            'bmd': ['bash', str(scripts / 'repack_linux.sh'), 'bmd', str(root / 'translations/uk/xml'), '--force'],
+            'dds': ['bash', str(scripts / 'repack_dds.sh'), str(dds_dir)],
+            'pack': ['bash', str(scripts / 'pack_linux.sh'), str(staging)],
+        }
+        envs = {k: base for k in argvs}
+        envs['dt'] = dict(base, P3R_DT_TOOL_DLL=str(dll))
+    stages += [Stage(k, TITLES[k], argvs[k], dict(envs[k])) for k in TITLES]
+    return stages
+
+
+def log_error(text: str) -> Optional[str]:
+    for line in text.splitlines():
+        if ERROR_COUNT.search(line) or ERROR_PREFIX.match(line):
+            return line
+    return None
+
+
+def verify_package(pack_log: str) -> Tuple[Path, Path]:
+    dirs = [Path(line[len(COMPLETED):].strip()) for line in pack_log.splitlines() if line.startswith(COMPLETED)]
+    if len(dirs) != 1:
+        raise RuntimeError('Не знайдено підтвердження успішної збірки в журналі')
+    mod = dirs[0]
+    files = [p for p in mod.iterdir() if p.is_file()] if mod.is_dir() else []
+    if len(files) != 3 or {p.suffix for p in files} != {'.pak', '.ucas', '.utoc'}:
+        raise RuntimeError('Папка mod не містить очікуваних трьох файлів')
+    archive = mod.parent / 'Persona3ReloadUA.zip'
+    try:
+        with zipfile.ZipFile(archive) as z:
+            names = [n for n in z.namelist() if not n.endswith('/')]
+    except (OSError, zipfile.BadZipFile) as error:
+        raise RuntimeError(f'Не вдалося прочитати архів {archive}: {error}') from error
+    if len(names) != 3 or {Path(n).name for n in names} != {p.name for p in files}:
+        raise RuntimeError('Вміст архіву не відповідає трьом файлам мода')
+    return mod, archive
+
+
+def validate_inputs(root: Path) -> List[str]:
+    root = Path(root)
+    errors: List[str] = []
+    for rel in ('dev/tools/dt/source', 'dev/tools/dds_l10n/source'):
+        if not (root / rel).is_dir():
+            errors.append(f'Відсутня папка: {root / rel}')
+    for rel in ('translations/uk/dt_xml', 'translations/uk/xml'):
+        files = sorted((root / rel).rglob('*.xml')) if (root / rel).is_dir() else []
+        if not files:
+            errors.append('Немає XML у ' + rel)
+        for path in files:
+            try:
+                ET.parse(path)
+            except ET.ParseError as error:
+                errors.append(f'Некоректний XML: {path}: {error}')
+    if not any(p.is_file() and p.suffix.lower() in ('.dds', '.png')
+               for folder in ('texture/dds', 'texture/png') if (root / folder).is_dir()
+               for p in (root / folder).rglob('*')):
+        errors.append('У texture/dds та texture/png немає текстур')
+    return errors
+
+
+def game_running(platform: str) -> bool:
+    try:
+        if platform == 'nt':
+            r = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq P3R.exe', '/NH'],
+                               capture_output=True, text=True, errors='replace')
+            return 'p3r.exe' in r.stdout.lower()
+        return subprocess.run(['pgrep', '-ix', 'p3r.exe'], stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        return False
+
+
+class Runner:
+    def __init__(self, json_events: bool):
+        self.json_events = json_events
+        self.current = 'Підготовка'
+        self.current_key = 'preflight'
+        self.log_dir: Optional[Path] = None
+
+    def emit(self, **event) -> None:
+        if self.json_events:
+            print(EVENT_PREFIX + json.dumps(event, ensure_ascii=False), flush=True)
+
+    def make_log_dir(self) -> Path:
+        base = BUILD_ROOT / 'logs' / ('full-build-' + datetime.now().strftime('%Y%m%d-%H%M%S'))
+        candidate, n = base, 1
+        while True:
+            try:
+                candidate.mkdir(parents=True)
+                self.log_dir = candidate
+                return candidate
+            except FileExistsError:
+                n += 1
+                candidate = base.with_name(f'{base.name}-{n}')
+
+    def run(self, stage: Stage, index: int, total: int, env: Dict[str, str]) -> Path:
+        self.current, self.current_key = stage.title, stage.key
+        assert self.log_dir is not None
+        log = self.log_dir / (stage.key + '.log')
+        print(f'\n=== {stage.title} ===', flush=True)
+        self.emit(event='stage', key=stage.key, index=index, total=total, title=stage.title)
+        try:
+            proc = subprocess.Popen(stage.argv, cwd=ROOT, env=dict(env, **stage.env), stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                    encoding='utf-8', errors='replace')
+        except OSError as error:
+            log.write_text(str(error) + '\n', encoding='utf-8')
+            raise BuildFailed(stage.key, stage.title, f'Не вдалося запустити: {error}', log)
+        try:
+            with log.open('w', encoding='utf-8') as out:
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    out.write(line)
+                    out.flush()
+                    sys.stdout.write(line)
+                    sys.stdout.flush()
+            code = proc.wait()
+        except BaseException:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            raise
+        if code != 0:
+            raise BuildFailed(stage.key, stage.title, f'Команда завершилася з кодом {code}.', log,
+                              code if code > 0 else 128 - code)
+        bad = log_error(log.read_text(encoding='utf-8', errors='replace'))
+        if bad is not None:
+            print('Інструмент повідомив про помилку: ' + bad, file=sys.stderr)
+            raise BuildFailed(stage.key, stage.title,
+                              'Інструмент повідомив про помилки, попри нульовий код завершення.', log)
+        self.emit(event='stage-done', key=stage.key)
+        return log
+
+
+def ask_png() -> bool:
+    print('\nОновити DDS із PNG перед збиранням?\n'
+          '1 — Так, конвертувати всі PNG (звичайна якість BC7; може тривати довго).\n'
+          '2 або Enter — Ні, використати готові DDS.', flush=True)
+    while True:
+        try:
+            choice = input('Ваш вибір [2]: ').strip()
+        except EOFError:
+            return False
+        if choice == '1':
+            return True
+        if choice in ('2', ''):
+            return False
+        print('Введіть 1 або 2.', flush=True)
+
+
+def _terminate(signum, frame):
+    raise SystemExit(143)
+
+
+def main(argv: List[str]) -> int:
+    parser = argparse.ArgumentParser(prog='build_mod.py', description=HELP,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    png = parser.add_mutually_exclusive_group()
+    png.add_argument('--convert-png', action='store_true', help='оновити DDS із PNG перед збиранням')
+    png.add_argument('--skip-png', action='store_true', help='використати готові DDS')
+    parser.add_argument('--check-only', action='store_true', help='лише перевірити вхідні файли')
+    parser.add_argument('--json-events', action='store_true', help='рядки @@P3R {...} для GUI')
+    args = parser.parse_args(argv)
+    try:
+        sys.stdout.reconfigure(errors='replace')  # type: ignore[attr-defined]
+    except (AttributeError, ValueError):
+        pass
+    platform = 'nt' if os.name == 'nt' else 'posix'
+    for name in DIAGNOSTIC_ENV:
+        os.environ.pop(name, None)
+    runner = Runner(args.json_events)
+
+    def fail(error: BuildFailed) -> int:
+        print(f'\nПОМИЛКА — {error.title}\n{error.message}', file=sys.stderr)
+        if error.log is not None:
+            print(f'Журнал: {error.log}', file=sys.stderr)
+        print('Наступні етапи не запускалися.', file=sys.stderr, flush=True)
+        runner.emit(event='error', key=error.key, message=error.message,
+                    log=str(error.log) if error.log is not None else None)
+        return error.code
+
+    prep = ('preflight', 'Підготовка')
+    if game_running(platform):
+        return fail(BuildFailed(*prep, 'Закрийте Persona 3 Reload перед збиранням.'))
+    if not args.check_only:
+        for command in REQUIRED[platform]:
+            if shutil.which(command) is None:
+                return fail(BuildFailed(*prep, f'Не знайдено команду: {command}'))
+    errors = validate_inputs(ROOT)
+    if not STATIC.is_dir():
+        errors.append(MISSING_STATIC)
+    if errors:
+        print('\n'.join(errors), file=sys.stderr)
+        return fail(BuildFailed(*prep, 'Перевірка вхідних файлів не пройшла.'))
+    try:
+        staging = staging_dir(os.environ)
+    except ValueError as error:
+        return fail(BuildFailed(*prep, str(error)))
+    if args.check_only:
+        print(f'Перевірку пройдено: XML, текстури, mod/static. Staging: {staging}')
+        return 0
+    convert = args.convert_png
+    if not (args.convert_png or args.skip_png) and sys.stdin is not None and sys.stdin.isatty():
+        convert = ask_png()
+    if not convert:
+        print('PNG → DDS пропущено: повний білд використовує готові DDS перед PNG.')
+    if platform == 'posix':
+        signal.signal(signal.SIGTERM, _terminate)
+    log_dir = runner.make_log_dir()
+    try:
+        try:
+            count = prepare_staging(staging, STATIC, BUILD_ROOT)
+        except (ValueError, OSError) as error:
+            return fail(BuildFailed(*prep, f'Не вдалося підготувати staging: {error}'))
+        (staging / 'P3R/Content/L10N/en').mkdir(parents=True, exist_ok=True)
+        print(f'Staging: {staging} ({count} статичних файлів)', flush=True)
+        stages = plan_stages(ROOT, platform, convert, staging)
+        env = dict(os.environ)
+        log = None
+        for index, stage in enumerate(stages, 1):
+            log = runner.run(stage, index, len(stages), env)
+        assert log is not None
+        try:
+            mod_dir, archive = verify_package(log.read_text(encoding='utf-8', errors='replace'))
+        except (RuntimeError, OSError) as error:
+            return fail(BuildFailed('pack', 'Фінальна перевірка комплекту', str(error), log))
+    except BuildFailed as error:
+        return fail(error)
+    except (KeyboardInterrupt, SystemExit) as error:
+        code = error.code if isinstance(error, SystemExit) and isinstance(error.code, int) else 130
+        verb = 'перервано' if code == 130 else 'припинено'
+        print(f'\nЗбирання {verb}. Етап: {runner.current}. Журнали: {log_dir}', file=sys.stderr, flush=True)
+        runner.emit(event='error', key=runner.current_key, message=f'Збирання {verb}', log=str(log_dir))
+        return code
+    print(f'\nГОТОВО: {archive}\nФайли мода: {mod_dir}\nЖурнали всіх етапів: {log_dir}', flush=True)
+    runner.emit(event='done', mod_dir=str(mod_dir), archive=str(archive))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
