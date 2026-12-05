@@ -8,8 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'dev' / 'tools'))
 from build import audit, compare_builds  # noqa: E402
-from build.audit import (AssetRow, classify, compare_with_game,  # noqa: E402
-                         parse_retoc_listing, populate_static)
+from build.audit import (AssetRow, aggregate_listings, classify,  # noqa: E402
+                         compare_with_game, parse_retoc_listing, populate_static)
 
 
 def put(path: Path, data: bytes = b'x') -> Path:
@@ -103,6 +103,41 @@ class Vanilla(unittest.TestCase):
             rows = classify(root, src)
             hashes = parse_retoc_listing(listing_line('Xrd777/FONT/f_font.uasset', b'ff'))
             self.assertEqual(dict(compare_with_game(src, rows, hashes))['Xrd777/Font/F_Font.uasset'], 'identical')
+
+    def test_multi_toc_identical_only_if_equal_in_every_container(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = make_tree(root)
+            rows = classify(root, src)
+            base = listing_line('L10N/de/A/V.uasset', b'older-version')
+            patch = listing_line('L10N/de/A/V.uasset', b'de-different')
+            agg = aggregate_listings({'pakchunk0.utoc': base, 'pakchunk1.utoc': patch})
+            self.assertEqual(len(agg['p3r/content/l10n/de/a/v.uasset']), 2)
+            self.assertEqual(dict(compare_with_game(src, rows, agg))['L10N/de/A/V.uasset'], 'modified')
+            agg = aggregate_listings({'a': patch, 'b': patch})
+            self.assertEqual(dict(compare_with_game(src, rows, agg))['L10N/de/A/V.uasset'], 'identical')
+
+    def test_empty_listing_is_error(self):
+        with self.assertRaises(ValueError):
+            aggregate_listings({'pakchunk0.utoc': listing_line('A/B.uasset', b'x'), 'pakchunk1.utoc': 'no entries\n'})
+
+    def test_sidecars_share_worst_verdict(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = make_tree(root)
+            c = src / 'P3R/Content'
+            put(c / 'Z/S.uasset', b'owner')
+            put(c / 'Z/S.ubulk', b'bulk')
+            rows = classify(root, src)
+            game = parse_retoc_listing(listing_line('Z/S.uasset', b'owner') + listing_line('Z/S.ubulk', b'other'))
+            v = dict(compare_with_game(src, rows, game))
+            self.assertEqual((v['Z/S.uasset'], v['Z/S.ubulk']), ('modified', 'modified'))
+            game = parse_retoc_listing(listing_line('Z/S.uasset', b'owner'))
+            v = dict(compare_with_game(src, rows, game))
+            self.assertEqual((v['Z/S.uasset'], v['Z/S.ubulk']), ('missing-in-game', 'missing-in-game'))
+            game = parse_retoc_listing(listing_line('Z/S.uasset', b'old') + listing_line('Z/S.ubulk', b'bulk'))
+            v = dict(compare_with_game(src, rows, game))
+            self.assertEqual((v['Z/S.uasset'], v['Z/S.ubulk']), ('modified', 'modified'))
 
     def test_populate_static_copies_only_modified_and_missing(self):
         with tempfile.TemporaryDirectory() as d:

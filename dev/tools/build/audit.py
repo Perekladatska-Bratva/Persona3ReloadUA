@@ -9,7 +9,7 @@ import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple, Union
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -97,22 +97,52 @@ def parse_retoc_listing(text: str) -> Dict[str, str]:
     return hashes
 
 
+_SEVERITY = {'identical': 0, 'modified': 1, 'missing-in-game': 2}
+
+
+def aggregate_listings(listings: Dict[str, str]) -> Dict[str, List[str]]:
+    """{ім'я toc: текст listing} -> {ключ: [sha1 у кожному контейнері, що містить ресурс]}.
+
+    Порожній розбір listing (зміна формату або помилка з кодом 0) - помилка.
+    """
+    merged: Dict[str, List[str]] = {}
+    for name, text in listings.items():
+        parsed = parse_retoc_listing(text)
+        if not parsed:
+            raise ValueError(f'Listing {name} не містить жодного запису (формат retoc змінився?)')
+        for key, sha in parsed.items():
+            merged.setdefault(key, []).append(sha)
+    return merged
+
+
 def compare_with_game(source: Path, rows: Iterable[AssetRow],
-                      game_hashes: Dict[str, str]) -> List[Tuple[str, str]]:
+                      game_hashes: Dict[str, Union[str, List[str]]]) -> List[Tuple[str, str]]:
+    """Вердикти для не-gen рядків.
+
+    identical лише якщо хеш збігається в КОЖНОМУ контейнері, що містить ресурс
+    (як у pack_linux). Файли з однаковим stem (.uasset/.ubulk/...) діляться
+    найгіршим вердиктом, щоб копіюватися разом.
+    """
     content = Path(source) / 'P3R' / 'Content'
-    verdicts = []
+    verdicts: List[Tuple[str, str]] = []
     for row in rows:
         if row.category.startswith('gen-'):
             continue
         game = game_hashes.get(('p3r/content/' + row.path).casefold())
-        if game is None:
+        if isinstance(game, str):
+            game = [game]
+        if not game:
             verdict = 'missing-in-game'
-        elif hashlib.sha1((content / row.path).read_bytes()).hexdigest() == game:
-            verdict = 'identical'
         else:
-            verdict = 'modified'
+            sha = hashlib.sha1((content / row.path).read_bytes()).hexdigest()
+            verdict = 'identical' if all(sha == g for g in game) else 'modified'
         verdicts.append((row.path, verdict))
-    return verdicts
+    worst: Dict[str, str] = {}
+    for path, v in verdicts:
+        k = str(Path(path).with_suffix(''))
+        if _SEVERITY[v] > _SEVERITY.get(worst.get(k, 'identical'), 0):
+            worst[k] = v
+    return [(p, worst.get(str(Path(p).with_suffix('')), v)) for p, v in verdicts]
 
 
 def populate_static(source: Path, verdicts: Iterable[Tuple[str, str]], static: Path) -> List[str]:
@@ -149,7 +179,7 @@ def _read_csv(path: Path) -> List[dict]:
         return list(csv.DictReader(fh))
 
 
-def _game_hashes(root: Path, settings: Dict[str, str]) -> Dict[str, str]:
+def _game_hashes(root: Path, settings: Dict[str, str]) -> Dict[str, List[str]]:
     sys.path.insert(0, str(root / 'dev/tools/iostore'))
     from pack_linux import KEY  # noqa: E402
     from platform_process import run  # noqa: E402
@@ -160,7 +190,7 @@ def _game_hashes(root: Path, settings: Dict[str, str]) -> Dict[str, str]:
     tocs = sorted(Path(settings['GAME_PAKS']).glob('pakchunk*.utoc'))
     if not tocs:
         raise SystemExit(f'Немає pakchunk*.utoc у GAME_PAKS: {settings["GAME_PAKS"]}')
-    hashes: Dict[str, str] = {}
+    listings: Dict[str, str] = {}
     for toc in tocs:
         log_path = logs / f'retoc-list-{toc.stem}.log'
         args = ['--aes-key', KEY, 'list', '--hash', '--path', str(toc)]
@@ -168,8 +198,11 @@ def _game_hashes(root: Path, settings: Dict[str, str]) -> Dict[str, str]:
             r = run(settings['RETOC'], args, budget, seconds, log)
         if r.returncode:
             raise SystemExit(f'retoc list не вдався ({r.returncode}) для {toc.name}; журнал: {log_path}')
-        hashes.update(parse_retoc_listing(log_path.read_text(errors='replace')))
-    return hashes
+        listings[toc.name] = log_path.read_text(errors='replace')
+    try:
+        return aggregate_listings(listings)
+    except ValueError as e:
+        raise SystemExit(str(e))
 
 
 def main(argv: Optional[List[str]] = None) -> int:
