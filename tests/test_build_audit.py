@@ -1,0 +1,151 @@
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'dev' / 'tools'))
+from build import audit, compare_builds  # noqa: E402
+from build.audit import (AssetRow, classify, compare_with_game,  # noqa: E402
+                         parse_retoc_listing, populate_static)
+
+
+def put(path: Path, data: bytes = b'x') -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
+def make_tree(root: Path) -> Path:
+    put(root / 'translations/uk/xml/A/B.xml')
+    put(root / 'translations/uk/dt_xml/text/A/C.xml')
+    put(root / 'texture/dds/A/T.dds')
+    put(root / 'dev/tools/dds_l10n/source/A/T.uasset', b'tpl-T')
+    put(root / 'dev/tools/dds_l10n/source/A/V.uasset', b'vanilla-V')
+    put(root / 'dev/tools/iostore/font-reference/P3R/Content/Xrd777/Font/F.ufont', b'font')
+    c = root / 'src/P3R/Content'
+    put(c / 'L10N/en/A/B.uasset', b'b')
+    put(c / 'L10N/en/A/C.uasset', b'c')
+    put(c / 'A/T.uasset', b't1')
+    put(c / 'A/T.ubulk', b't2')
+    put(c / 'L10N/en/A/T.uasset', b't3')
+    put(c / 'L10N/en/A/V.uasset', b'vanilla-V')
+    put(c / 'L10N/de/A/V.uasset', b'de-different')
+    put(c / 'Xrd777/Font/F.ufont', b'font')
+    put(c / 'Xrd777/Font/F_Font.uasset', b'ff')
+    put(c / 'L10N/en/Xrd777/UI/Message/Layout/DT_UILayout_MsgProcWindowSIMPLE.uasset', b'p')
+    put(c / 'Xrd777/UI/Tables/SaveDataLocalize/DT_X.uasset', b'p2')
+    return root / 'src'
+
+
+class Classify(unittest.TestCase):
+    def test_classify_categories(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = make_tree(root)
+            rows = classify(root, src)
+            cats = {r.path: r.category for r in rows}
+            self.assertEqual(cats['L10N/en/A/B.uasset'], 'gen-bmd')
+            self.assertEqual(cats['L10N/en/A/C.uasset'], 'gen-dt')
+            self.assertEqual(cats['A/T.uasset'], 'gen-dds')
+            self.assertEqual(cats['A/T.ubulk'], 'gen-dds')
+            self.assertEqual(cats['L10N/en/A/T.uasset'], 'gen-dds')
+            self.assertEqual(cats['L10N/en/A/V.uasset'], 'vanilla-template')
+            self.assertEqual(cats['L10N/de/A/V.uasset'], 'unknown')
+            self.assertEqual(cats['Xrd777/Font/F.ufont'], 'font-duplicate')
+            self.assertEqual(cats['Xrd777/Font/F_Font.uasset'], 'unknown')
+            self.assertEqual(cats['L10N/en/Xrd777/UI/Message/Layout/DT_UILayout_MsgProcWindowSIMPLE.uasset'], 'gen-pack')
+            self.assertEqual(cats['Xrd777/UI/Tables/SaveDataLocalize/DT_X.uasset'], 'gen-pack')
+            by = {r.path: r for r in rows}
+            self.assertEqual(by['L10N/de/A/V.uasset'].culture, 'de')
+            self.assertEqual(by['A/T.uasset'].culture, 'base')
+            self.assertEqual(by['L10N/en/A/B.uasset'].culture, 'en')
+            self.assertEqual(by['A/T.uasset'].size, 2)
+
+    def test_inventory_csv(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = make_tree(root)
+            out = root / 'out/inv.csv'
+            audit.write_csv(classify(root, src), out)
+            lines = out.read_text(encoding='utf-8').splitlines()
+            self.assertEqual(lines[0], 'path,culture,category,size')
+            self.assertIn('A/T.uasset,base,gen-dds,2', lines)
+
+
+def listing_line(name: str, data: bytes) -> str:
+    return f'x 00aa02 {hashlib.sha1(data).hexdigest()}00000000 ExportBundleData ../../../P3R/Content/{name}\n'
+
+
+class Vanilla(unittest.TestCase):
+    def test_retoc_listing_and_verdicts(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = make_tree(root)
+            rows = classify(root, src)
+            text = listing_line('L10N/de/A/V.uasset', b'de-different') + 'garbage line\n'
+            hashes = parse_retoc_listing(text)
+            self.assertEqual(list(hashes), ['p3r/content/l10n/de/a/v.uasset'])
+            v = dict(compare_with_game(src, rows, hashes))
+            self.assertEqual(v['L10N/de/A/V.uasset'], 'identical')
+            self.assertEqual(v['Xrd777/Font/F_Font.uasset'], 'missing-in-game')
+            self.assertNotIn('L10N/en/A/B.uasset', v)
+            put(src / 'P3R/Content/L10N/de/A/V.uasset', b'de-changed')
+            v = dict(compare_with_game(src, rows, hashes))
+            self.assertEqual(v['L10N/de/A/V.uasset'], 'modified')
+
+    def test_casefold_match(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = make_tree(root)
+            rows = classify(root, src)
+            hashes = parse_retoc_listing(listing_line('Xrd777/FONT/f_font.uasset', b'ff'))
+            self.assertEqual(dict(compare_with_game(src, rows, hashes))['Xrd777/Font/F_Font.uasset'], 'identical')
+
+    def test_populate_static_copies_only_modified_and_missing(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = make_tree(root)
+            static = root / 'static'
+            verdicts = [('L10N/de/A/V.uasset', 'identical'),
+                        ('Xrd777/Font/F_Font.uasset', 'missing-in-game'),
+                        ('L10N/en/A/V.uasset', 'modified')]
+            copied = populate_static(src, verdicts, static)
+            self.assertEqual(sorted(copied), ['L10N/en/A/V.uasset', 'Xrd777/Font/F_Font.uasset'])
+            self.assertTrue((static / 'P3R/Content/Xrd777/Font/F_Font.uasset').is_file())
+            self.assertFalse((static / 'P3R/Content/L10N/de/A/V.uasset').exists())
+            populate_static(src, verdicts, static)  # ідемпотентно
+            put(static / 'P3R/Content/Xrd777/Font/F_Font.uasset', b'other')
+            with self.assertRaises(FileExistsError):
+                populate_static(src, verdicts, static)
+
+
+class CompareBuilds(unittest.TestCase):
+    def _reports(self, base: Path, sha: str = 'aa', unchanged=('u1',), excluded=('e1',)):
+        base.mkdir(parents=True)
+        (base / 'replacements.json').write_text(json.dumps(
+            [{'path': 'P3R/Content/A.uasset', 'input_path': 'P3R/Content/A.uasset', 'sha256': sha}]))
+        (base / 'unchanged-assets.json').write_text(json.dumps(list(unchanged)))
+        (base / 'excluded-assets.json').write_text(json.dumps(list(excluded)))
+
+    def test_compare_builds_detects_replacement_hash_change(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self._reports(root / 'o')
+            self._reports(root / 'n')
+            self.assertEqual(compare_builds.compare(root / 'o', root / 'n'), [])
+            self._reports(root / 'n2', sha='bb')
+            msgs = compare_builds.compare(root / 'o', root / 'n2')
+            self.assertEqual(len(msgs), 2)
+            self.assertTrue(all('P3R/Content/A.uasset' in m for m in msgs))
+            self._reports(root / 'n3', unchanged=('u2',), excluded=())
+            msgs = compare_builds.compare(root / 'o', root / 'n3')
+            self.assertTrue(any('u1' in m for m in msgs))
+            self.assertTrue(any('u2' in m for m in msgs))
+            self.assertTrue(any('e1' in m for m in msgs))
+
+
+if __name__ == '__main__':
+    unittest.main()
