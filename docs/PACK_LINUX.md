@@ -9,11 +9,13 @@
 ./dev/scripts/linux/pack_linux.sh
 ```
 
-Типовий вхід — UnrealEssentials/ з деревом P3R/Content/...
+Типовий вхід — build/staging/ з деревом P3R/Content/... (змінна P3R_STAGING,
+лише всередині <repo>/build/). Статичні ресурси беруться з mod/static/P3R/Content/;
+повну збірку з їх копіюванням виконує dev/scripts/linux/build_mod.sh.
 Для піднабору вкажіть папку з цим деревом:
 
 ```bash
-./dev/scripts/linux/pack_linux.sh /path/to/UnrealEssentials
+./dev/scripts/linux/pack_linux.sh /path/to/staging
 ```
 
 ## Що входить у мод
@@ -55,7 +57,8 @@ pakchunk999-Ukrainian_P.pak, .utoc та .ucas.
 в P3R/Content/Paks/~mods. Проміжні UA00, UA01 тощо та UAAdded з батьківської папки встановлювати
 не потрібно: їхній вміст уже об’єднаний у mod/. Не копіюйте raw-* або інші проміжні папки та оригінальні архіви.
 Попередній комплект приберіть із ~mods перед встановленням нового.
-Запустіть гру через Steam з English без Reloaded-II.
+Папку ~mods створіть, якщо її немає. Запустіть гру через Steam з English.
+Видалення мода: видаліть ці три файли з ~mods.
 
 Новий компактний комплект ще потребує перевірки в грі: контроль
 цілісності не доводить правильного відображення всіх екранів.
