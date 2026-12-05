@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 import tempfile
 import json
 import hashlib
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -55,12 +56,13 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(m.texture_status(root,entries)['A.dds'],'Лише DDS')
 
     def test_manual_approval_tracks_reviewed_dds_and_source_changes(self):
-        from texture_approval import mark, unmark, load
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'dev/tools/dds_l10n'))
+        from readiness import mark, clear as unmark, load
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);png=root/'texture/png/A.png';dds=root/'texture/dds/A.dds'
             png.parent.mkdir(parents=True);dds.parent.mkdir(parents=True)
             png.write_bytes(b'drawing');dds.write_bytes(b'reviewed result')
-            mark(root,['A.dds'])
+            mark(root,['A.dds'],'ready',by='test')
             self.assertEqual(m.texture_status(root,{'A.dds':'unused'})['A.dds'],'Готовий DDS')
             png.write_bytes(b'new drawing')
             self.assertEqual(m.texture_status(root,{'A.dds':'unused'})['A.dds'],'PNG змінено')
@@ -74,14 +76,15 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(m.texture_status(root,{'A.dds':'unused'})['A.dds'],'Не перевірено')
 
     def test_unmark_preserves_other_approvals(self):
-        from texture_approval import mark, unmark, load
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'dev/tools/dds_l10n'))
+        from readiness import mark, clear as unmark, load
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
             for name in ('A','B'):
                 dds=root/'texture/dds'/f'{name}.dds'
                 dds.parent.mkdir(parents=True,exist_ok=True)
                 dds.write_bytes(name.encode())
-            mark(root,['A.dds','B.dds'])
+            mark(root,['A.dds','B.dds'],'ready',by='test')
             self.assertEqual(unmark(root,['A.dds']),1)
             self.assertEqual(set(load(root)),{'B.dds'})
 

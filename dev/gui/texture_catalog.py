@@ -8,7 +8,7 @@ import time
 import hashlib
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/dds_l10n'))
-from texture_approval import approved, load as load_approvals
+from readiness import effective, load as load_approvals
 
 
 def _digest(path):
@@ -35,13 +35,14 @@ def texture_status(root, entries):
     for relative in entries:
         png = (root/'texture/png'/relative).with_suffix('.png')
         dds = root/'texture/dds'/relative
-        if approved(root, relative, approvals):
+        state = effective(root, relative, approvals)
+        if state.status == 'ready':
             result[relative] = 'Готовий DDS'
             continue
-        approval = approvals.get(relative)
-        if isinstance(approval, dict) and dds.is_file():
+        approval = state.record if state.previous == 'ready' else None
+        if approval is not None and dds.is_file():
             # Do not keep showing "ready" after the reviewed bytes change.
-            if png.is_file() and approval.get('png_sha256') != _digest(png):
+            if png.is_file() and approval.png_sha256 != _digest(png):
                 result[relative] = 'PNG змінено'
             else:
                 result[relative] = 'DDS змінено'

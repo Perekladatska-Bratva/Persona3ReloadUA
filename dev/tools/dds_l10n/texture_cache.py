@@ -100,8 +100,8 @@ def convert(root, png, relative, *, allow_resize=False):
 def precompile(root, selected=None):
     """Publish selected repository PNGs, or all PNGs when selected is None."""
     root = Path(root)
-    from texture_approval import approved, load as load_approvals
-    approvals = load_approvals(root)
+    from readiness import is_ready, load as load_readiness
+    approvals = load_readiness(root)
     png_root = root/'texture/png'
     if selected is None:
         files = sorted(png_root.rglob('*.png'))
@@ -129,8 +129,8 @@ def precompile(root, selected=None):
         print(f'PNG {index}/{len(files)}: {relative}',flush=True)
         # An explicitly game-approved DDS wins over its remaining PNG. Editing
         # either file invalidates that approval and allows normal conversion.
-        if approved(root, relative, approvals):
-            print(f'[approved DDS] skipping {relative}', flush=True)
+        if is_ready(root, relative.as_posix(), approvals):
+            print(f'[ready DDS] skipping {relative}', flush=True)
             reused += 1
             continue
         cached = convert(root,png,relative)

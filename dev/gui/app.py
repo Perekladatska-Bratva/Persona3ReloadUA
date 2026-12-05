@@ -15,10 +15,14 @@ from tkinter import ttk, filedialog, messagebox
 
 import backend
 import texture_catalog
-from texture_approval import mark as mark_texture_approved, unmark as unmark_texture_approved
+from readiness import mark as _mark_readiness, clear as unmark_texture_approved, current_user
 from datetime import datetime
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def mark_texture_approved(root, rels):
+    return _mark_readiness(root, rels, 'ready', by=current_user(root))
 
 
 class Builder(ttk.Frame):
@@ -205,7 +209,7 @@ class Builder(ttk.Frame):
 
     def approve_selected(self):
         # This is the human "tested in game" decision. The hash checks in
-        # texture_approval.py invalidate it if either input changes later.
+        # readiness.py invalidate it if either input changes later.
         selected=list(self.tree.selection())
         if not selected:
             messagebox.showinfo('Вибір текстур','Виберіть перевірені в грі DDS.')

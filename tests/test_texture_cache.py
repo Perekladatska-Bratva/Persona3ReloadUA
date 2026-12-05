@@ -90,13 +90,14 @@ class CacheTests(unittest.TestCase):
             record=json.loads((root/'workspace/texture-publications.json').read_text())
             self.assertEqual(record['Xrd777/Test.dds']['png_sha256'],metadata['key']['png'])
 
-    def test_approved_dds_is_not_overwritten_by_precompile(self):
-        from texture_approval import mark
+    def test_precompile_skips_ready_dds(self):
+        sys.path.insert(0,str(ROOT/'dev/tools/dds_l10n'))
+        from readiness import mark
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);png,_=self.fixture(root)
             target=root/'texture/dds/Xrd777/Test.dds';target.parent.mkdir(parents=True)
             target.write_bytes(b'game reviewed DDS')
-            mark(root,['Xrd777/Test.dds'])
+            mark(root,['Xrd777/Test.dds'],'ready',by='test')
             with patch.object(m,'convert',side_effect=AssertionError('must not convert approved file')):
                 self.assertEqual(m.precompile(root,['Xrd777/Test.png']),1)
             self.assertEqual(target.read_bytes(),b'game reviewed DDS')
