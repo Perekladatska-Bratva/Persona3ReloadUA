@@ -78,6 +78,41 @@ class Staging(unittest.TestCase):
         self.assertEqual(prepare_staging(staging, self.static, self.build_root), 1)
         self.assertTrue((staging / 'P3R/Content/Xrd777/Font/F_Font.uasset').is_file())
 
+    def test_symlinked_build_root_with_resolved_staging(self):
+        link_root = self.root / 'lnkroot'
+        link_root.mkdir()
+        real_build = link_root / 'real_build'
+        real_build.mkdir()
+        link_build = link_root / 'build'
+        link_build.symlink_to(real_build)
+        # staging resolved, build_root unresolved
+        self.assertEqual(prepare_staging(real_build.resolve() / 'staging', self.static, link_build), 1)
+        # staging via the symlink, build_root resolved
+        self.assertEqual(prepare_staging(link_build / 'staging', self.static, real_build.resolve()), 1)
+        self.assertTrue((real_build / 'staging/P3R/Content/Xrd777/Font/F_Font.uasset').is_file())
+
+    def test_symlinked_build_root_still_rejects_escapes(self):
+        link_root = self.root / 'lnkroot'
+        link_root.mkdir()
+        real_build = link_root / 'real_build'
+        real_build.mkdir()
+        link_build = link_root / 'build'
+        link_build.symlink_to(real_build)
+        (real_build / 'esc').symlink_to(self.root / 'elsewhere')
+        for bad in (link_build / 'esc', link_build / 'esc' / 'staging', link_build,
+                    link_build / '..' / 'x', self.root / 'elsewhere'):
+            with self.assertRaises(ValueError):
+                prepare_staging(bad, self.static, link_build)
+        self.assertTrue((self.root / 'elsewhere/keep.txt').exists())
+
+    def test_symlink_inside_static_is_copied_as_link(self):
+        (self.static / 'P3R/lnk').symlink_to(self.root / 'elsewhere')
+        staging = self.build_root / 'staging'
+        prepare_staging(staging, self.static, self.build_root)
+        self.assertTrue((staging / 'P3R/lnk').is_symlink())
+        prepare_staging(staging, self.static, self.build_root)  # rewipe must not touch target
+        self.assertTrue((self.root / 'elsewhere/keep.txt').exists())
+
 
 if __name__ == '__main__':
     unittest.main()

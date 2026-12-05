@@ -9,18 +9,19 @@ MISSING_STATIC = 'Немає mod/static: статичні ресурси (шри
 
 
 def _check_staging(staging: Path, build_root: Path) -> None:
+    build_res = Path(build_root).resolve()
     staging_abs = Path(os.path.abspath(staging))
-    build_abs = Path(os.path.abspath(build_root))
-    if staging_abs == build_abs or build_abs not in staging_abs.parents:
-        raise ValueError(f'staging має бути всередині {build_abs}: {staging}')
-    resolved_build = build_abs.resolve()
-    resolved = staging_abs.resolve()
-    if resolved == resolved_build or resolved_build not in resolved.parents:
-        raise ValueError(f'staging виходить за межі {resolved_build}: {staging}')
+    staging_res = staging_abs.resolve()
+    if staging_res == build_res or build_res not in staging_res.parents:
+        raise ValueError(f'staging має бути всередині {build_res}: {staging}')
+    # Іти вгору від staging до першого предка, що резолвиться в build_root;
+    # жоден компонент на шляху (включно зі staging) не може бути symlink.
     p = staging_abs
-    while p != build_abs:
+    while p.resolve() != build_res:
         if p.is_symlink():
             raise ValueError(f'staging або його батько є symlink: {p}')
+        if p == p.parent:
+            raise ValueError(f'staging не веде до {build_res}: {staging}')
         p = p.parent
 
 
@@ -33,5 +34,5 @@ def prepare_staging(staging: Path, static: Path, build_root: Path) -> int:
     if staging.exists():
         shutil.rmtree(staging)
     staging.mkdir(parents=True)
-    shutil.copytree(static, staging, dirs_exist_ok=True)
+    shutil.copytree(static, staging, symlinks=True, dirs_exist_ok=True)
     return sum(1 for f in staging.rglob('*') if f.is_file())
