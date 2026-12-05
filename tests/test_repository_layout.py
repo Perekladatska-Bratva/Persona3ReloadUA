@@ -13,7 +13,13 @@ class RepositoryLayoutTests(unittest.TestCase):
         for p in docs:
             if p.name == 'REPOSITORY_REORGANIZATION.md':
                 continue  # історичний розділ дозволено
-            self.assertIsNone(pattern.search(p.read_text(errors='replace')), p)
+            m = pattern.search(p.read_text(errors='replace'))
+            self.assertIsNone(m, msg=f'{p}: {m.group(0) if m else ""}')
+
+    def test_readme_documents_native_install(self):
+        text = (ROOT / 'README.md').read_text(encoding='utf-8')
+        self.assertIn('~mods/', text)
+        self.assertIn('pakchunk999-Ukrainian_P', text)
 
 
 if __name__ == '__main__':
