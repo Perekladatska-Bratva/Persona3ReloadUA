@@ -4,7 +4,8 @@ rem REPACK_MODE=force    - repack every XML file, useful for debugging
 set "REPACK_MODE=changed"
 set "REPACK_ARGS="
 if /I "%REPACK_MODE%"=="force" set "REPACK_ARGS=--force"
-set "OUT_DIR=%~dp0..\..\..\UnrealEssentials\P3R\Content\L10N\en"
+if not defined P3R_STAGING set "P3R_STAGING=%~dp0..\..\..\build\staging"
+set "OUT_DIR=%P3R_STAGING%\P3R\Content\L10N\en"
 if /I not "%OUT_DIR:~-7%"=="L10N\en" (
     echo ERROR: DT output must be L10N\en only.
     pause

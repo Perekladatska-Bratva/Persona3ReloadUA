@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
+staging=${P3R_STAGING:-"$root/build/staging"}
 mode=${1:-bmd}
 if [[ "$mode" != bmd && "$mode" != dt ]]; then
   echo 'Usage: ./dev/scripts/linux/repack_linux.sh bmd|dt [XML-directory] [--force]' >&2
@@ -23,7 +24,7 @@ fi
 native_dt=${P3R_DT_TOOL_DLL:-"$root/dev/tools/dt/linux/P3RDtTool.dll"}
 if [[ "$mode" == dt && -f "$native_dt" ]]; then
   command -v dotnet >/dev/null || { echo '.NET 8 runtime is required for the native DT tool.' >&2; exit 1; }
-  out="$root/UnrealEssentials/P3R/Content/L10N/en"
+  out="$staging/P3R/Content/L10N/en"
   mkdir -p "$out" "$root/build/logs"
   args=()
   if [[ ${3:-} == --force ]]; then args+=(--force); elif [[ -n ${3:-} ]]; then echo 'Unknown option' >&2; exit 2; fi
@@ -37,7 +38,7 @@ command -v winepath >/dev/null || { echo 'winepath is required.' >&2; exit 1; }
 # Keep the compiler environment and logs inside this project.
 export WINEPREFIX=${P3R_BUILD_WINEPREFIX:-"$root/.cache/wine-build-prefix"}
 export WINEDEBUG=-all
-out="$root/UnrealEssentials/P3R/Content/L10N/en"
+out="$staging/P3R/Content/L10N/en"
 mkdir -p "$out" "$root/build/logs"
 [[ "$WINEPREFIX" == /* ]] || { echo 'P3R_BUILD_WINEPREFIX must be an absolute path.' >&2; exit 1; }
 # Fresh clones do not contain the ignored .cache directory or a Wine prefix.
