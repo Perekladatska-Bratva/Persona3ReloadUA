@@ -265,6 +265,78 @@ class Orchestrator(unittest.TestCase):
             self.assertNotIn('pack', order(root))
 
 
+    def test_events_are_utf8_regardless_of_locale_encoding(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, bin_dir = make_fixture(d)
+            env = dict(fixture_env(bin_dir), PYTHONIOENCODING='cp1252', PYTHONUTF8='0')
+            r = subprocess.run([sys.executable, str(root / 'dev/tools/build/build_mod.py'),
+                                '--skip-png', '--json-events'],
+                               env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30, cwd='/tmp')
+            self.assertEqual(r.returncode, 0, r.stderr.decode('utf-8', 'replace'))
+            out = r.stdout.decode('utf-8')
+            err = r.stderr.decode('utf-8')
+            events = [json.loads(line[len('@@P3R '):]) for line in out.splitlines()
+                      if line.startswith('@@P3R ')]
+            self.assertEqual(events[0]['title'], '1/5 — Збирання DT-інструмента')
+            self.assertIn('Проєкт', events[-1]['archive'])
+            self.assertIn('ГОТОВО:', out)
+
+    def test_interrupt_during_png_prompt(self):
+        import pty
+        with tempfile.TemporaryDirectory() as d:
+            root, bin_dir = make_fixture(d)
+            master, slave = pty.openpty()
+            try:
+                p = subprocess.Popen([sys.executable, str(root / 'dev/tools/build/build_mod.py')],
+                                     env=fixture_env(bin_dir), stdin=slave, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, cwd='/tmp')
+                lines = []
+                while True:
+                    line = p.stdout.readline().decode('utf-8')
+                    lines.append(line)
+                    if not line or line.startswith('2 або Enter'):
+                        break
+                time.sleep(0.3)
+                p.send_signal(signal.SIGINT)
+                out, err = p.communicate(timeout=15)
+            finally:
+                os.close(master)
+                os.close(slave)
+            err = err.decode('utf-8')
+            self.assertEqual(p.returncode, 130, ''.join(lines) + err)
+            self.assertIn('Збирання перервано. Етап: Підготовка', err)
+            self.assertNotIn('Traceback', err)
+            self.assertEqual(order(root), [])
+
+    def test_sigterm_during_preflight(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, bin_dir = make_fixture(d)
+            # pgrep, що «висить», — SIGTERM приходить під час перевірки гри
+            (bin_dir / 'pgrep').write_text('#!/bin/sh\nsleep 30\nexit 1\n')
+            p = subprocess.Popen([sys.executable, str(root / 'dev/tools/build/build_mod.py'), '--skip-png'],
+                                 env=fixture_env(bin_dir), stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd='/tmp')
+            time.sleep(1.0)
+            p.terminate()
+            out, err = p.communicate(timeout=40)
+            self.assertEqual(p.returncode, 143, out + err)
+            self.assertIn('Збирання припинено. Етап: Підготовка', err)
+            self.assertNotIn('Traceback', err)
+
+    def test_missing_dds_dir_fails_in_preflight(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, bin_dir = make_fixture(d)
+            shutil.rmtree(root / 'texture/dds')
+            (root / 'texture/png').mkdir()
+            (root / 'texture/png/a.png').write_bytes(b'png')
+            r = subprocess.run([sys.executable, str(root / 'dev/tools/build/build_mod.py'), '--skip-png'],
+                               env=fixture_env(bin_dir), stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True, timeout=30, cwd='/tmp')
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn('Відсутня папка', r.stderr)
+            self.assertIn('texture', r.stderr)
+            self.assertEqual(order(root), [])
+
 class Units(unittest.TestCase):
     def test_windows_plan_has_no_unix_tools(self):
         root = Path('/r o/Проєкт')
@@ -274,6 +346,7 @@ class Units(unittest.TestCase):
         self.assertTrue(st[2].argv[-2].endswith('P3R/Content/L10N/en')
                         or st[2].argv[-2].endswith('P3R\\Content\\L10N\\en'))
         self.assertEqual(st[4].env['RAYON_NUM_THREADS'], '1')
+        self.assertEqual(st[4].env['OMP_NUM_THREADS'], '1')
         for key in ('RETOC', 'GAME_PAKS', 'FONT_PAK'):
             self.assertIn(key, st[4].env)
         self.assertEqual(st[3].env['P3R_STAGING'], str(root / 'build/staging'))
