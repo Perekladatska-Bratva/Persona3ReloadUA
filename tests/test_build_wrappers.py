@@ -1,5 +1,6 @@
 """Wrappers must only delegate to the cross-platform orchestrator."""
 from pathlib import Path
+import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,6 +12,12 @@ class BuildWrapperTests(unittest.TestCase):
         self.assertIn('dev/tools/build/build_mod.py', text)
         self.assertIn('"$@"', text)
         self.assertIn('exec python3', text)
+
+    def test_build_mod_sh_help_exits_zero(self):
+        result = subprocess.run(['bash', str(ROOT/'dev/scripts/linux/build_mod.sh'), '--help'],
+                                capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('usage', result.stdout.lower())
 
     def test_build_mod_bat_exists_and_delegates(self):
         raw = (ROOT/'dev/scripts/windows/build_mod.bat').read_bytes()

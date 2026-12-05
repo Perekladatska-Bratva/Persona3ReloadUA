@@ -18,6 +18,18 @@ DT_REL='Xrd777/Field/Data/DataTable/Texts/DT_FldPlaceName.uasset'
 DLL=ROOT/'dev/tools/dt/linux/P3RDtTool.dll'
 TRANSLATED=STAGING/DT_REL
 
+def dt_tool_available():
+    return DLL.is_file() and shutil.which('dotnet') is not None
+
+def require_dt_tool(test):
+    # Locally a missing tool skips; in CI it must fail so tests never go silent.
+    if dt_tool_available():
+        return
+    message='P3RDtTool.dll або dotnet недоступні'
+    if os.environ.get('CI'):
+        raise AssertionError(message+' (CI: тест не може бути пропущений)')
+    test.skipTest(message)
+
 class SavePlaceTest(unittest.TestCase):
     translated=TRANSLATED
     _tmp=None
@@ -28,7 +40,9 @@ class SavePlaceTest(unittest.TestCase):
         # otherwise generate it from the Ukrainian DT XML with the DT tool.
         if TRANSLATED.is_file():
             return
-        if not DLL.is_file() or shutil.which('dotnet') is None:
+        if not dt_tool_available():
+            if os.environ.get('CI'):
+                raise AssertionError('P3RDtTool.dll або dotnet недоступні (CI: тест не може бути пропущений)')
             cls.translated=None
             return
         cls._tmp=tempfile.TemporaryDirectory()
@@ -56,7 +70,7 @@ class SavePlaceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             target=Path(folder)/'converter.uasset'
             if self.translated is None:
-                self.skipTest('P3RDtTool.dll не зібрано')
+                require_dt_tool(self)
             result=build_converter(PLACE,self.translated,CONVERTER,target)
             _,_,before=read_conversion_table(CONVERTER.read_bytes())
             _,_,after=read_conversion_table(target.read_bytes())
@@ -71,8 +85,7 @@ class SavePlaceTest(unittest.TestCase):
             self.assertEqual(len({r['key'] for r in after}),len(after))
 
     def test_scanner_recovers_school_building_and_noop_is_identical(self):
-        if not DLL.is_file() or shutil.which('dotnet') is None:
-            self.skipTest('P3RDtTool.dll або dotnet недоступні')
+        require_dt_tool(self)
         with tempfile.TemporaryDirectory() as folder:
             xml=Path(folder)/'export.xml';output=Path(folder)/'noop.uasset'
             def run(*args):
