@@ -12,7 +12,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'dev' / 'tools'))
-from build.build_mod import log_error, plan_stages, validate_inputs, verify_package  # noqa: E402
+sys.path.insert(0, str(ROOT / 'dev' / 'tools' / 'dds_l10n'))
+from build.build_mod import (BuildFailed, log_error, plan_stages, stage_partial_dds,  # noqa: E402
+                             texture_summary, validate_inputs, verify_package)
+import readiness  # noqa: E402
 
 DIAG = 'if [[ -n "${P3R_DIAGNOSTIC_ASSETS_FILE:-}" ]]; then echo leaked >> "$root/order"; exit 9; fi\n'
 
@@ -35,10 +38,13 @@ def make_fixture(folder, failure=None, game_running=False, with_wine=True, slow_
     stale = root / 'build/staging/stale.txt'
     stale.parent.mkdir(parents=True)
     stale.write_text('old')
-    (root / 'dev/tools/dds_l10n/texture_cache.py').write_text(
-        "from pathlib import Path\ndef precompile(root):\n"
-        " with (Path(root)/'order').open('a') as f: f.write('png\\n')\n"
-        + (" raise RuntimeError('conversion failed')\n" if failure == 'png' else ''))
+    # справжні readiness/texture_cache (оркестратор імпортує їх із кореня); лише precompile — заглушка
+    for name in ('readiness.py', 'texture_cache.py'):
+        shutil.copyfile(ROOT / 'dev/tools/dds_l10n' / name, root / 'dev/tools/dds_l10n' / name)
+    with (root / 'dev/tools/dds_l10n/texture_cache.py').open('a', encoding='utf-8') as f:
+        f.write("\n\ndef precompile(root, selected=None):\n"
+                " with (Path(root)/'order').open('a') as f: f.write('png\\n')\n"
+                + (" raise RuntimeError('conversion failed')\n" if failure == 'png' else ''))
     bin_dir = root / 'test-bin'
     bin_dir.mkdir()
     for command in ('dotnet', 'wine', 'winepath', 'timeout', 'prlimit'):
@@ -60,7 +66,8 @@ def make_fixture(folder, failure=None, game_running=False, with_wine=True, slow_
          'if [[ "$1" == dt && "$P3R_DT_TOOL_DLL" != "$root/dev/tools/dt/linux/P3RDtTool.dll" ]]; then exit 5; fi\n' +
          ('if [[ "$1" == dt ]]; then echo "Done: 3 errors"; exit 0; fi' if failure == 'summary' else
           'if [[ "$1" == bmd ]]; then exit 17; fi' if failure == 'exit' else 'true'))
-    stub('repack_dds.sh', 'echo dds >> "$root/order"\n' + ('sleep 30' if slow_dds else 'true'))
+    stub('repack_dds.sh', 'echo dds >> "$root/order"\n'
+         '(cd "$1" && find . -type f | sort) > "$root/dds-input-list"\n' + ('sleep 30' if slow_dds else 'true'))
     stub('pack_linux.sh', '''echo pack >> "$root/order"
 [[ "$1" == "$P3R_STAGING" ]] || exit 6
 (cd "$P3R_STAGING" && find . -type f | sort) > "$root/staging-list"
@@ -277,7 +284,7 @@ class Orchestrator(unittest.TestCase):
             err = r.stderr.decode('utf-8')
             events = [json.loads(line[len('@@P3R '):]) for line in out.splitlines()
                       if line.startswith('@@P3R ')]
-            self.assertEqual(events[0]['title'], '1/5 — Збирання DT-інструмента')
+            self.assertEqual([e for e in events if e['event'] == 'stage'][0]['title'], '1/5 — Збирання DT-інструмента')
             self.assertIn('Проєкт', events[-1]['archive'])
             self.assertIn('ГОТОВО:', out)
 
@@ -402,6 +409,165 @@ class Units(unittest.TestCase):
             shutil.rmtree(root / 'dev/tools/dt/source')
             errors = validate_inputs(root)
             self.assertEqual(len(errors), 2, errors)
+
+
+def add_dds(root, name, data=b'DDS '):
+    path = root / 'texture/dds' / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
+def add_png(root, name, data=b'png'):
+    path = (root / 'texture/png' / name).with_suffix('.png')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
+def events_of(out):
+    return [json.loads(line[len('@@P3R '):]) for line in out.splitlines() if line.startswith('@@P3R ')]
+
+
+class PartialBuild(unittest.TestCase):
+    def test_partial_includes_only_ready(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, bin_dir = make_fixture(d)
+            add_dds(root, 'b.dds')
+            readiness.mark(root, ['a.dds'], 'ready', by='t')
+            r = subprocess.run([sys.executable, str(root / 'dev/tools/build/build_mod.py'), '--partial'],
+                               env=fixture_env(bin_dir), stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True, timeout=30, cwd='/tmp')
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(order(root), ['tool', 'dt', 'bmd', 'dds', 'pack'])
+            self.assertEqual((root / 'dds-input-list').read_text().split(), ['./a.dds'])
+            report = json.loads((root / 'dist/test/reports/partial-textures.json').read_text(encoding='utf-8'))
+            self.assertEqual(report, {'included': ['a.dds'], 'skipped': ['b.dds']})
+            self.assertIn('Включено ready-текстур: 1, пропущено: 1', r.stdout)
+            self.assertIn('Текстури: 2 (ready 1, tested 0, untested 1)', r.stdout)
+
+    def test_partial_without_ready_fails_before_stages(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, r = run_fixture(d, flags=['--partial'])
+            self.assertNotEqual(r.returncode, 0)
+            self.assertEqual(order(root), [])
+            self.assertIn('Немає жодної ready-текстури', r.stderr)
+
+    def test_partial_excludes_reset_ready(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, bin_dir = make_fixture(d)
+            add_dds(root, 'b.dds')
+            add_png(root, 'a.png', b'one')
+            readiness.mark(root, ['a.dds', 'b.dds'], 'ready', by='t')
+            add_png(root, 'a.png', b'two')  # PNG змінили після ready
+            r = subprocess.run([sys.executable, str(root / 'dev/tools/build/build_mod.py'), '--partial'],
+                               env=fixture_env(bin_dir), stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True, timeout=30, cwd='/tmp')
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual((root / 'dds-input-list').read_text().split(), ['./b.dds'])
+
+    def test_partial_rejects_convert_png(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, r = run_fixture(d, flags=['--partial', '--convert-png'])
+            self.assertEqual(r.returncode, 2)
+            self.assertIn('not allowed with', r.stderr)
+            self.assertEqual(order(root), [])
+
+    def test_partial_not_blocked_by_unknown_dds_state(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, bin_dir = make_fixture(d)
+            add_png(root, 'a.png')
+            readiness.mark(root, ['a.dds'], 'ready', by='t')  # без workspace/texture-dds-cache
+            self.assertFalse((root / 'workspace').exists())
+            r = subprocess.run([sys.executable, str(root / 'dev/tools/build/build_mod.py'), '--partial'],
+                               env=fixture_env(bin_dir), stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True, timeout=30, cwd='/tmp')
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual((root / 'dds-input-list').read_text().split(), ['./a.dds'])
+            from unittest import mock
+            import texture_cache
+            with mock.patch.object(texture_cache, 'dds_state', return_value='unknown'):
+                self.assertEqual(texture_summary(root)['stale'], [])
+
+    def test_textures_event_precedes_first_stage(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, r = run_fixture(d, flags=['--skip-png', '--json-events'])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            events = events_of(r.stdout)
+            kinds = [e['event'] for e in events]
+            self.assertEqual(kinds.count('textures'), 1)
+            self.assertLess(kinds.index('textures'), kinds.index('stage'))
+            self.assertEqual(events[kinds.index('textures')],
+                             {'event': 'textures', 'mode': 'full', 'total': 1, 'ready': 0,
+                              'tested': 0, 'untested': 1, 'stale': []})
+
+    def test_check_only_prints_summary(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, bin_dir = make_fixture(d)
+            r = subprocess.run([sys.executable, str(root / 'dev/tools/build/build_mod.py'),
+                                '--check-only', '--json-events'],
+                               env=fixture_env(bin_dir), stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True, timeout=30, cwd='/tmp')
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn('Текстури: 1 (ready 0, tested 0, untested 1)', r.stdout)
+            self.assertEqual([e['event'] for e in events_of(r.stdout)], ['textures'])
+
+    def test_full_build_warns_about_stale(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, bin_dir = make_fixture(d)
+            add_png(root, 'a.png')
+            (root / 'workspace').mkdir()
+            dds_hash = readiness.digest(root / 'texture/dds/a.dds')
+            (root / 'workspace/texture-publications.json').write_text(
+                json.dumps({'a.dds': {'dds_sha256': dds_hash, 'png_sha256': 'old'}}))
+            r = subprocess.run([sys.executable, str(root / 'dev/tools/build/build_mod.py'),
+                                '--skip-png', '--json-events'],
+                               env=fixture_env(bin_dir), stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True, timeout=30, cwd='/tmp')
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn('застарів', r.stdout)
+            self.assertIn('a.dds', r.stdout)
+            self.assertEqual([e for e in events_of(r.stdout) if e['event'] == 'textures'][0]['stale'], ['a.dds'])
+
+    def test_validate_inputs_uses_custom_dds_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, _ = make_fixture(d)
+            empty = root / 'build/partial-dds'
+            empty.mkdir(parents=True)
+            errors = validate_inputs(root, empty)
+            self.assertEqual(len(errors), 1, errors)  # texture/dds не рахується, коли задано dds_dir
+            (root / 'texture/dds/a.dds').unlink()
+            self.assertEqual(len(validate_inputs(root, empty)), 1)
+            (empty / 'x.dds').write_bytes(b'DDS ')
+            self.assertEqual(validate_inputs(root, empty), [])
+            self.assertTrue(validate_inputs(root, root / 'build/missing'))
+
+    def test_stage_partial_dds_guards_and_wipes(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, _ = make_fixture(d)
+            add_dds(root, 'sub/b.dds')
+            readiness.mark(root, ['sub/b.dds'], 'ready', by='t')
+            out = root / 'build/partial-dds'
+            (out).mkdir(parents=True)
+            (out / 'old.dds').write_bytes(b'old')
+            included, skipped = stage_partial_dds(root, out)
+            self.assertEqual((included, skipped), (['sub/b.dds'], ['a.dds']))
+            self.assertEqual(sorted(p.relative_to(out).as_posix() for p in out.rglob('*') if p.is_file()),
+                             ['sub/b.dds'])
+            with self.assertRaises(ValueError):
+                stage_partial_dds(root, root / 'texture/dds')
+            outside = root / 'outside'
+            outside.mkdir()
+            (outside / 'keep.txt').write_text('k')
+            link = root / 'build/link'
+            link.symlink_to(outside, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                stage_partial_dds(root, link)
+            self.assertTrue((outside / 'keep.txt').exists())
+            readiness.clear(root, ['sub/b.dds'])
+            with self.assertRaises(BuildFailed):
+                stage_partial_dds(root, out)
+            self.assertTrue((out / 'sub/b.dds').exists())  # нічого не стирається, якщо збірка безглузда
 
 
 if __name__ == '__main__':

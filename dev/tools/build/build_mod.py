@@ -19,12 +19,13 @@ from typing import Dict, List, Optional, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build.localenv import load_settings  # noqa: E402
 from build.paths import BUILD_ROOT, ROOT, STATIC, staging_dir  # noqa: E402
-from build.staging import MISSING_STATIC, prepare_staging  # noqa: E402
+from build.staging import MISSING_STATIC, _check_staging, prepare_staging  # noqa: E402
 
 HELP = '''Джерела: translations/uk/dt_xml, translations/uk/xml та texture/dds і texture/png у репозиторії.
 Послідовність: DT-інструмент → DT → BMD → DDS → пакування (з build/staging).
 Перед збиранням: 1 — оновити DDS із PNG (звичайна якість), 2 або Enter — пропустити.
 Без термінала запит пропускається; --convert-png явно вмикає конвертацію.
+--partial: до збірки входять лише DDS зі статусом ready, решта текстур лишається ванільною (текст завжди повний).
 При помилці збирання зупиняється; етап і його журнал показуються в повідомленні.
 Результат: dist/<час>/Persona3ReloadUA.zip і mod/ із трьома файлами.'''
 DIAGNOSTIC_ENV = ('P3R_DIAGNOSTIC_ASSETS_FILE', 'P3R_EXTRA_EXCLUSIONS_FILE',
@@ -142,10 +143,67 @@ def validate_inputs(root: Path, dds_dir: Optional[Path] = None) -> List[str]:
             except ET.ParseError as error:
                 errors.append(f'Некоректний XML: {path}: {error}')
     if not any(p.is_file() and p.suffix.lower() in ('.dds', '.png')
-               for folder in ('texture/dds', 'texture/png') if (root / folder).is_dir()
-               for p in (root / folder).rglob('*')):
-        errors.append('У texture/dds та texture/png немає текстур')
+               for folder in (dds_dir, root / 'texture/png') if folder.is_dir()
+               for p in folder.rglob('*')):
+        errors.append(f'У {dds_dir} та texture/png немає текстур')
     return errors
+
+
+def _texture_modules(root: Path):
+    folder = str(Path(root) / 'dev/tools/dds_l10n')
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    import readiness  # noqa: PLC0415
+    import texture_cache  # noqa: PLC0415
+    return readiness, texture_cache
+
+
+def _dds_files(root: Path) -> List[str]:
+    base = Path(root) / 'texture/dds'
+    if not base.is_dir():
+        return []
+    return sorted(p.relative_to(base).as_posix() for p in base.rglob('*')
+                  if p.is_file() and p.suffix.lower() == '.dds')
+
+
+def texture_summary(root: Path) -> dict:
+    """Підсумок готовності texture/dds/**/*.dds: ready/tested/untested і застарілі DDS."""
+    readiness, texture_cache = _texture_modules(root)
+    records = readiness.load(root)
+    files = _dds_files(root)
+    counts = {'ready': 0, 'tested': 0, 'untested': 0}
+    stale: List[str] = []
+    for rel in files:
+        counts[readiness.effective(root, rel, records).status] += 1
+        try:
+            state = texture_cache.dds_state(root, rel, records)
+        except Exception:  # noqa: BLE001 — стан кешу не повинен ламати збірку
+            state = 'unknown'
+        if state == 'stale':
+            stale.append(rel)
+    return {'total': len(files), **counts, 'stale': stale}
+
+
+def stage_partial_dds(root: Path, out: Path) -> Tuple[List[str], List[str]]:
+    """Копіює лише ready DDS у out (стирається; тільки всередині root/build)."""
+    root, out = Path(root), Path(out)
+    readiness, _ = _texture_modules(root)
+    _check_staging(out, root / 'build')
+    records = readiness.load(root)
+    included: List[str] = []
+    skipped: List[str] = []
+    for rel in _dds_files(root):
+        (included if readiness.is_ready(root, rel, records) else skipped).append(rel)
+    if not included:
+        raise BuildFailed('preflight', 'Підготовка',
+                          'Немає жодної ready-текстури: часткова збірка не має сенсу')
+    if out.exists():
+        shutil.rmtree(out)
+    for rel in included:
+        target = out / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / 'texture/dds' / rel, target)
+    return included, skipped
 
 
 def game_running(platform: str) -> bool:
@@ -285,14 +343,36 @@ def _build(args: argparse.Namespace, runner: 'Runner', platform: str) -> int:
         staging = staging_dir(os.environ)
     except ValueError as error:
         raise BuildFailed(*prep, str(error)) from error
+    try:
+        summary = texture_summary(ROOT)
+    except (ValueError, OSError) as error:
+        raise BuildFailed(*prep, f'Не вдалося прочитати стан текстур: {error}') from error
+    print(f"Текстури: {summary['total']} (ready {summary['ready']}, tested {summary['tested']}, "
+          f"untested {summary['untested']})", flush=True)
+    if summary['stale'] and not args.partial:
+        print(f"Увага: застарів DDS відносно PNG ({len(summary['stale'])}): "
+              + ', '.join(summary['stale']), flush=True)
+    runner.emit(event='textures', mode='partial' if args.partial else 'full', **summary)
     if args.check_only:
         print(f'Перевірку пройдено: XML, текстури, mod/static. Staging: {staging}')
         return 0
     convert = args.convert_png
-    if not (args.convert_png or args.skip_png) and sys.stdin is not None and sys.stdin.isatty():
-        convert = ask_png()
-    if not convert:
-        print('PNG → DDS пропущено: повний білд використовує готові DDS перед PNG.')
+    if args.partial:
+        print('Часткова збірка: PNG → DDS не виконується, до пакета входять лише ready-текстури.')
+    else:
+        if not (args.convert_png or args.skip_png) and sys.stdin is not None and sys.stdin.isatty():
+            convert = ask_png()
+        if not convert:
+            print('PNG → DDS пропущено: повний білд використовує готові DDS перед PNG.')
+    dds_dir = None
+    included: List[str] = []
+    skipped: List[str] = []
+    if args.partial:
+        dds_dir = ROOT / 'build/partial-dds'
+        try:
+            included, skipped = stage_partial_dds(ROOT, dds_dir)
+        except (ValueError, OSError) as error:
+            raise BuildFailed(*prep, f'Не вдалося підготувати часткові DDS: {error}') from error
     log_dir = runner.make_log_dir()
     try:
         count = prepare_staging(staging, STATIC, BUILD_ROOT)
@@ -300,7 +380,7 @@ def _build(args: argparse.Namespace, runner: 'Runner', platform: str) -> int:
         raise BuildFailed(*prep, f'Не вдалося підготувати staging: {error}') from error
     (staging / 'P3R/Content/L10N/en').mkdir(parents=True, exist_ok=True)
     print(f'Staging: {staging} ({count} статичних файлів)', flush=True)
-    stages = plan_stages(ROOT, platform, convert, staging)
+    stages = plan_stages(ROOT, platform, convert, staging, dds_dir)
     env = dict(os.environ)
     log = None
     for index, stage in enumerate(stages, 1):
@@ -310,6 +390,13 @@ def _build(args: argparse.Namespace, runner: 'Runner', platform: str) -> int:
         mod_dir, archive = verify_package(log.read_text(encoding='utf-8', errors='replace'))
     except (RuntimeError, OSError) as error:
         raise BuildFailed('pack', 'Фінальна перевірка комплекту', str(error), log) from error
+    if args.partial:
+        reports = mod_dir.parent / 'reports'
+        reports.mkdir(parents=True, exist_ok=True)
+        (reports / 'partial-textures.json').write_text(
+            json.dumps({'included': sorted(included), 'skipped': sorted(skipped)},
+                       ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        print(f'Включено ready-текстур: {len(included)}, пропущено: {len(skipped)}', flush=True)
     print(f'\nГОТОВО: {archive}\nФайли мода: {mod_dir}\nЖурнали всіх етапів: {log_dir}', flush=True)
     runner.emit(event='done', mod_dir=str(mod_dir), archive=str(archive))
     return 0
@@ -322,9 +409,13 @@ def main(argv: List[str]) -> int:
     png = parser.add_mutually_exclusive_group()
     png.add_argument('--convert-png', action='store_true', help='оновити DDS із PNG перед збиранням')
     png.add_argument('--skip-png', action='store_true', help='використати готові DDS')
+    parser.add_argument('--partial', action='store_true',
+                        help='лише ready-текстури (решта лишається ванільною); несумісно з --convert-png')
     parser.add_argument('--check-only', action='store_true', help='лише перевірити вхідні файли')
     parser.add_argument('--json-events', action='store_true', help='рядки @@P3R {...} для GUI')
     args = parser.parse_args(argv)
+    if args.partial and args.convert_png:
+        parser.error('argument --partial: not allowed with argument --convert-png')
     platform = 'nt' if os.name == 'nt' else 'posix'
     runner = Runner(args.json_events)
     try:
