@@ -32,6 +32,8 @@ class Preview(QWidget):
         self._files: Dict[str, Optional[Path]] = {}
         self._kind = 'PNG'
         self._token = 0
+        self._key = None      # (rel, kind, файл, mtime, розмір) показаного/декодованого зображення
+        self.decode_count = 0
         self.pending = False
         self.image: Optional[QImage] = None
         self.message = ''
@@ -112,6 +114,8 @@ class Preview(QWidget):
             self.title.setVisible(True)
             self._fill_details([])
             self._update_buttons()
+            self._key = None
+            self._token += 1
             self._show(None, '')
             return
         self._files = tl.preview_files(self.root, row)
@@ -159,13 +163,29 @@ class Preview(QWidget):
                 v.setFont(f)
             self.details.addRow(label + ':', v)
 
+    @staticmethod
+    def _signature(path: Optional[Path]):
+        if path is None:
+            return None
+        try:
+            st = Path(path).stat()
+            return (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return None
+
     def _decode(self) -> None:
+        path = self._files.get(self._kind)
+        key = (self._row.rel if self._row is not None else None, self._kind,
+               str(path) if path is not None else None, self._signature(path))
+        if key == self._key:
+            return  # те саме зображення вже показане або декодується
+        self._key = key
         self._token += 1
         token = self._token
-        path = self._files.get(self._kind)
         if path is None:
             self._show(None, f'{self._kind}: файлу немає.')
             return
+        self.decode_count += 1
         self.pending = True
         self.image_label.setText('Завантаження…')
         self.image_label.setPixmap(QPixmap())

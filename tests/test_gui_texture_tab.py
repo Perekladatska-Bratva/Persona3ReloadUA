@@ -310,11 +310,30 @@ class TextureTabTests(unittest.TestCase):
         start.assert_not_called()
         self.assertTrue(any('Налаштування' in w for w in self.warnings))
 
-    def test_build_finished_enables_install_and_installs(self):
-        mod = self.root / 'dist/20261205-140000/mod'
+    # --- тестова збірка: результат лише цього запуску ----------------------------------
+    def make_mod(self, stamp):
+        mod = self.root / 'dist' / stamp / 'mod'
         mod.mkdir(parents=True)
         for ext in ('pak', 'utoc', 'ucas'):
             (mod / f'x.{ext}').write_bytes(b'1')
+        return mod
+
+    def start_build(self, rel='A/one.dds'):
+        """build_test з підробленими налаштуваннями й Runner (процес не запускається)."""
+        self.select(rel)
+        ok = {k: (True, 'ок') for k in ('GAME_PAKS', 'RETOC', 'FONT_PAK', 'MODS_DIR')}
+        with mock.patch('ui.texture_tab.safe_validate', return_value=ok), \
+                mock.patch('ui.texture_tab.settings.read', return_value={}), \
+                mock.patch('ui.texture_tab.jobs.texture_test_command',
+                           return_value=(['x'], Path('job.json'))), \
+                mock.patch.object(self.tab.runner, 'start'):
+            self.tab.build_test()
+
+    def test_build_finished_enables_install_and_installs(self):
+        self.make_mod('20261205-130000')            # стара збірка: не має бути вибрана
+        self.start_build()
+        mod = self.make_mod('20261205-140000')
+        self.tab._on_build_line(f'Completed: THREE mod files in {mod}')
         self.tab._on_build_finished(0)
         self.assertEqual(self.tab.mod_dir, mod)
         self.assertTrue(self.tab.install_button.isEnabled())
@@ -322,17 +341,54 @@ class TextureTabTests(unittest.TestCase):
         mods.mkdir()
         (mods / 'other.pak').write_bytes(b'2')
         seen = {}
-        self.tab._confirm = lambda title, text, details='': seen.update(details=details) or True
+        self.tab._confirm = lambda title, text, details='': seen.update(text=text, details=details) or True
         with mock.patch('ui.texture_tab.settings.read', return_value={'MODS_DIR': str(mods)}), \
                 mock.patch('ui.texture_tab.parking.install_test', return_value={}) as inst:
             _n, ok = self.run_and_wait(self.tab.install_test)
         self.assertTrue(ok)
         self.assertEqual(seen['details'], 'other.pak')
+        self.assertIn(str(mod.parent), seen['text'])
         inst.assert_called_once_with(self.root, mods, mod)
         opened = []
         self.tab._open_path = opened.append
         self.tab.open_result()
         self.assertEqual(opened, [mod.parent])
+
+    def test_failed_rebuild_disables_install(self):
+        self.start_build()
+        mod = self.make_mod('20261205-140000')
+        self.tab._on_build_line(f'Completed: THREE mod files in {mod}')
+        self.tab._on_build_finished(0)
+        self.assertTrue(self.tab.install_button.isEnabled())
+        self.start_build()
+        self.assertIsNone(self.tab.mod_dir)          # очищено на старті
+        self.assertFalse(self.tab.install_button.isEnabled())
+        self.assertEqual(self.tab.result_label.text(), '')
+        self.tab._on_build_finished(1)
+        self.assertIsNone(self.tab.mod_dir)
+        self.assertFalse(self.tab.install_button.isEnabled())
+        self.assertIn('не вдалася', self.window.status_label.text())
+
+    def test_concurrent_unrelated_dist_not_picked(self):
+        self.start_build()
+        ours = self.make_mod('20261205-140000')
+        self.make_mod('20261205-140500')             # повна збірка, що завершилась паралельно
+        self.tab._on_build_line(f'Completed: THREE mod files in {ours}')
+        self.tab._on_build_finished(0)
+        self.assertEqual(self.tab.mod_dir, ours)
+        # без рядка Completed і з двома новими теками — результат невизначений
+        self.start_build()
+        self.make_mod('20261205-150000')
+        self.make_mod('20261205-150500')
+        self.tab._on_build_finished(0)
+        self.assertIsNone(self.tab.mod_dir)
+        self.assertFalse(self.tab.install_button.isEnabled())
+
+    def test_single_new_dist_folder_fallback(self):
+        self.start_build()
+        mod = self.make_mod('20261205-160000')
+        self.tab._on_build_finished(0)
+        self.assertEqual(self.tab.mod_dir, mod)
 
     def test_build_failure_keeps_no_result(self):
         self.tab._on_build_finished(1)
@@ -340,6 +396,43 @@ class TextureTabTests(unittest.TestCase):
         self.assertFalse(self.tab.install_button.isEnabled())
         self.assertIn('не вдалася', self.window.status_label.text())
 
+    # --- tested лише для актуального DDS; живі підстановки; одне декодування --------------
+    def test_mark_tested_requires_current_dds(self):
+        self.select('A/B/two.dds')                   # DDS+PNG без кешу: стан «невідомо»
+        self.assertEqual(self.row('A/B/two.dds').dds_state, 'unknown')
+        b = self.tab.action_buttons['mark_tested']
+        self.assertFalse(b.isEnabled())
+        self.assertEqual(b.toolTip(), 'Спершу опублікуйте DDS («Опублікувати DDS»)')
+        self.assertTrue(self.tab.action_buttons['mark_ready'].isEnabled())
+        self.select('A/one.dds')                     # DDS без PNG
+        self.assertTrue(b.isEnabled())
+
+    def test_buttons_use_live_overrides(self):
+        self.select('A/one.dds')
+        self.tab.overrides['A/one.dds'] = self.root / 'x.png'   # каталог ще не оновлено
+        self.tab.update_buttons()
+        self.assertFalse(self.tab.action_buttons['mark_tested'].isEnabled())
+        self.assertTrue(self.tab.action_buttons['clear_override'].isEnabled())
+        self.tab.overrides.clear()
+        self.tab.update_buttons()
+        self.assertTrue(self.tab.action_buttons['mark_tested'].isEnabled())
+
+    def test_preview_decodes_once_per_selection_and_refresh(self):
+        pv = self.tab.preview
+        self.select('C/three.dds')
+        self.assertTrue(wait_until(lambda: pv.image is not None, 10))
+        n = pv.decode_count
+        self.assertEqual(n, 1)   # selectionChanged + currentRowChanged -> одне декодування
+        self.tab._on_selection()
+        self.tab.refresh()
+        self.assertTrue(self.wait_loaded())
+        wait_until(lambda: False, 0.1)
+        self.assertEqual(pv.decode_count, n)
+        make_png(self.root / 'texture/png/C/three.png', w=4, value=5)   # файл змінився
+        self.tab.refresh()
+        self.assertTrue(self.wait_loaded())
+        self.assertTrue(wait_until(lambda: pv.decode_count == n + 1 and not pv.pending, 10))
+        self.assertEqual(pv.image.width(), 4)
 
 if __name__ == '__main__':
     unittest.main()

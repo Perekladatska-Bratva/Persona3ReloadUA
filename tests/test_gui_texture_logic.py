@@ -143,6 +143,70 @@ class EnableTests(unittest.TestCase):
         self.assertTrue(e['remove_test'] and not e['install'])
 
 
+class TestedGateTests(unittest.TestCase):
+    def test_tested_only_for_current_or_no_png(self):
+        for state, ok in (('current', True), ('no-png', True), ('stale', False),
+                          ('unknown', False), ('missing', False)):
+            st = tl.TabState(loaded=True, selected=[row(dds_state=state)])
+            self.assertEqual(tl.enabled_actions(st)['mark_tested'], ok, state)
+            self.assertEqual(tl.mark_tooltips(st)['mark_tested'], '' if ok else tl.STALE_TIP)
+        self.assertEqual(tl.STALE_TIP, 'Спершу опублікуйте DDS («Опублікувати DDS»)')
+
+    def test_live_overrides_win_over_row(self):
+        r = row('a.dds', dds_state='current')
+        st = tl.TabState(loaded=True, selected=[r], overrides={'a.dds': Path('/o.png')})
+        e = tl.enabled_actions(st)
+        self.assertFalse(e['mark_tested'] or e['mark_ready'])
+        self.assertTrue(e['clear_override'] and e['save_repo'])
+        self.assertEqual(tl.mark_tooltips(st)['mark_tested'], tl.OVERRIDE_TIP)
+        stale = row('a.dds', override=Path('/o.png'))
+        e = tl.enabled_actions(tl.TabState(loaded=True, selected=[stale], overrides={}))
+        self.assertFalse(e['clear_override'])
+        self.assertEqual(tl.textures_for_test([r], {'a.dds': Path('/o.png')}),
+                         {'a.dds': Path('/o.png')})
+        self.assertEqual(tl.textures_for_test([stale], {}), {'a.dds': stale.dds})
+
+
+class ModDirTests(unittest.TestCase):
+    def setUp(self):
+        self._d = tempfile.TemporaryDirectory()
+        self.addCleanup(self._d.cleanup)
+        self.root = Path(self._d.name)
+
+    def mod(self, stamp, complete=True):
+        m = self.root / 'dist' / stamp / 'mod'
+        m.mkdir(parents=True)
+        for ext in (('pak', 'utoc', 'ucas') if complete else ('pak',)):
+            (m / f'x.{ext}').write_bytes(b'1')
+        return m
+
+    def test_completed_line(self):
+        self.assertEqual(tl.completed_mod_dir('Completed: THREE mod files in /d/x/mod\n'),
+                         Path('/d/x/mod'))
+        self.assertIsNone(tl.completed_mod_dir('Етап 1/3'))
+
+    def test_pick_from_completed_line_ignores_other_new_dirs(self):
+        before = tl.dist_dirs(self.root)
+        ours, _other = self.mod('20261205-140000'), self.mod('20261205-140500')
+        self.assertEqual(tl.pick_mod_dir(self.root, [ours], before), ours)
+        self.assertIsNone(tl.pick_mod_dir(self.root, [ours, _other], before))
+        self.assertIsNone(tl.pick_mod_dir(self.root, [self.root / 'missing'], before))
+
+    def test_fallback_exactly_one_new_dir(self):
+        self.mod('20261205-130000')
+        before = tl.dist_dirs(self.root)
+        self.assertIsNone(tl.pick_mod_dir(self.root, [], before))
+        new = self.mod('20261205-140000')
+        self.assertEqual(tl.pick_mod_dir(self.root, [], before), new)
+        self.mod('20261205-140500')
+        self.assertIsNone(tl.pick_mod_dir(self.root, [], before))
+
+    def test_incomplete_dir_rejected(self):
+        before = tl.dist_dirs(self.root)
+        self.mod('20261205-140000', complete=False)
+        self.assertIsNone(tl.pick_mod_dir(self.root, [], before))
+
+
 class IntakeTests(unittest.TestCase):
     def setUp(self):
         self.rows = [row('X/T_A.dds'), row('Y/T_B.dds'), row('Z/T_B.dds')]

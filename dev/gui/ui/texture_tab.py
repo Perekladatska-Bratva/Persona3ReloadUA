@@ -48,7 +48,10 @@ class TextureTab(QWidget):
         self._reload_again = False
         self._busy_action: Optional[str] = None
         self._pending_select: Optional[set] = None
+        self._restoring = False   # під час перезавантаження каталогу прев'ю не чіпаємо
         self.mod_dir: Optional[Path] = None
+        self._dist_before: set = set()
+        self._completed: List[Path] = []
         self.parked = False
         self.setAcceptDrops(True)
 
@@ -193,6 +196,7 @@ class TextureTab(QWidget):
         box = QGroupBox('Дії з вибраними')
         bl = QVBoxLayout(box)
         self.action_buttons: Dict[str, QPushButton] = {}
+        self._default_tips: Dict[str, str] = {}
         for key, text, slot, tip in (
                 ('override', 'Підставити файл…', self.choose_override,
                  'Використати інший PNG/DDS лише для тесту'),
@@ -206,6 +210,7 @@ class TextureTab(QWidget):
                 ('open_folder', 'Відкрити в теці', self.open_folder, '')):
             b = QPushButton(text)
             b.clicked.connect(slot)
+            self._default_tips[key] = tip
             if tip:
                 b.setToolTip(tip)
             self.action_buttons[key] = b
@@ -294,8 +299,9 @@ class TextureTab(QWidget):
 
     def update_buttons(self) -> None:
         sel = self.selected_rows() if self.loaded else []
-        en = tl.enabled_actions(tl.TabState(loaded=self.loaded, selected=sel, busy=self.busy(),
-                                            parked=self.parked, mod_dir=self.mod_dir))
+        state = tl.TabState(loaded=self.loaded, selected=sel, busy=self.busy(),
+                            parked=self.parked, mod_dir=self.mod_dir, overrides=self.overrides)
+        en = tl.enabled_actions(state)
         self.refresh_button.setEnabled(en['refresh'])
         self.add_button.setEnabled(en['add_files'])
         self.save_button.setEnabled(en['save_repo'])
@@ -307,13 +313,8 @@ class TextureTab(QWidget):
         self.install_button.setEnabled(en['install'])
         self.remove_button.setEnabled(en['remove_test'])
         self.result_button.setEnabled(en['open_result'])
-        has_override = any(r.override is not None for r in sel)
-        tip = ('Спершу збережіть підстановку в репозиторій: позначка стосується файлів у texture/.'
-               if has_override else '')
-        for key in ('mark_tested', 'mark_ready'):
-            self.action_buttons[key].setStatusTip(tip)
-            if has_override:
-                self.action_buttons[key].setToolTip(tip)
+        for key, tip in tl.mark_tooltips(state).items():
+            self.action_buttons[key].setToolTip(tip or self._default_tips[key])
         self.count_label.setText(tl.shown_text(self.proxy.rowCount(), self.model.rowCount(),
                                                len(sel)))
         self.setAcceptDrops(en['add_files'])
@@ -359,11 +360,15 @@ class TextureTab(QWidget):
             keep = {r.rel for r in self.selected_rows()}
         current = self.current_row()
         current_rel = current.rel if current is not None else None
-        self.model.set_rows(rows)
-        self.loaded = True
-        self._update_counts()
-        self._fill_tree()
-        self.select_rels(keep, current_rel)
+        self._restoring = True
+        try:
+            self.model.set_rows(rows)
+            self.loaded = True
+            self._update_counts()
+            self._fill_tree()
+            self.select_rels(keep, current_rel)
+        finally:
+            self._restoring = False
         self.window_.set_texture_count(len(rows))
         self.window_.set_status_text(f'Каталог текстур: {len(rows)}.')
         self._on_selection()
@@ -449,6 +454,8 @@ class TextureTab(QWidget):
         self._on_selection()
 
     def _on_selection(self, *_args) -> None:
+        if self._restoring:
+            return
         sel = self.selected_rows()
         self.preview.set_row(self.current_row(), len(sel))
         self.update_buttons()
@@ -643,7 +650,7 @@ class TextureTab(QWidget):
         if bad:
             self._warn('Зібрати тест', 'Перевірте шляхи у вкладці «Налаштування»:\n' + '\n'.join(bad))
             return
-        textures = tl.textures_for_test(sel)
+        textures = tl.textures_for_test(sel, self.overrides)
         try:
             argv, job = jobs.texture_test_command(self.root, values, textures,
                                                   self.allow_resize.isChecked())
@@ -653,23 +660,39 @@ class TextureTab(QWidget):
         self.window_.append_log(f'Тестова збірка: {len(textures)} текстур(и), завдання {job}')
         self.window_.set_status_text(f'Збираю тест ({len(textures)})…')
         self.window_.set_progress(0, 3)
+        # Результат — лише з цього запуску (див. _on_build_finished).
+        self.mod_dir = None
         self.result_label.setText('')
+        self._completed = []
+        self._dist_before = tl.dist_dirs(self.root)
         self.runner.start(argv, self.root)
         self.update_buttons()
 
     def _on_build_line(self, line: str) -> None:
+        done = tl.completed_mod_dir(line)
+        if done is not None:
+            self._completed.append(done)
         st = tl.stage_progress(line)
         if st is not None:
             self.window_.set_progress(st[0], st[1])
 
     def _on_build_finished(self, code: int) -> None:
+        self.mod_dir = None
         if code == 0:
-            self.mod_dir = jobs.latest_mod_dir(self.root)
+            self.mod_dir = tl.pick_mod_dir(self.root, self._completed, self._dist_before)
+        if code == 0 and self.mod_dir is not None:
             self.window_.set_progress(3, 3)
-            where = str(self.mod_dir.parent) if self.mod_dir else '—'
+            where = str(self.mod_dir.parent)
             self.result_label.setText(f'Результат: {where}')
             self.window_.set_status_text('Тестову збірку завершено (у грі ще не перевірено).')
             self.window_.append_log(f'Тестова збірка готова: {where}')
+        elif code == 0:
+            self.window_.set_progress(0)
+            self.window_.set_status_text('Збірка завершилась, але її результат не знайдено; '
+                                         'встановлення вимкнено.')
+            self.window_.append_log('Не вдалося однозначно визначити теку результату цієї '
+                                    'збірки (рядок «Completed…» або одна нова тека dist/).')
+            self.window_.show_log(True)
         else:
             self.window_.set_progress(0)
             self.window_.set_status_text(f'Тестова збірка не вдалася (код {code}), див. журнал.')
@@ -690,7 +713,8 @@ class TextureTab(QWidget):
         except OSError as e:
             self._warn('Встановити в гру', f'Не вдалося прочитати {mods}: {e}')
             return
-        text = (f'Встановити тестовий пак у {mods}?\n\n'
+        text = (f'Встановити тестовий пак у {mods}?\n'
+                f'Збірка: {mod_dir.parent}\n\n'
                 + (f'Поточний вміст ~mods ({len(listing)} файл(ів)) буде тимчасово запарковано '
                    'в workspace/parked-mod/ і повернеться кнопкою «Прибрати тест».'
                    if listing else 'Тека ~mods порожня.'))

@@ -128,10 +128,19 @@ def effective_file(row) -> Optional[Path]:
     return row.override or row.png or row.dds
 
 
-def textures_for_test(rows: Iterable) -> Dict[str, Path]:
+def live_override(row, overrides: Optional[Mapping[str, Path]] = None) -> Optional[Path]:
+    """Підстановка з живого словника вкладки (каталог оновлюється із запізненням)."""
+    if overrides is None:
+        return row.override
+    v = overrides.get(row.rel)
+    return Path(v) if v is not None else None
+
+
+def textures_for_test(rows: Iterable,
+                      overrides: Optional[Mapping[str, Path]] = None) -> Dict[str, Path]:
     out = {}
     for r in rows:
-        f = effective_file(r)
+        f = live_override(r, overrides) or r.png or r.dds
         if f is not None:
             out[r.rel] = Path(f)
     return out
@@ -235,6 +244,23 @@ class TabState:
     busy: bool = False          # фонова дія, Runner, операція паркування або закриття вікна
     parked: bool = False
     mod_dir: Optional[Path] = None
+    overrides: Optional[Mapping[str, Path]] = None   # живі підстановки (None — з рядків)
+
+
+# tested засвідчує байти texture/dds: дозволено лише для актуального DDS (або DDS без PNG).
+TESTED_DDS_STATES = frozenset({'current', 'no-png'})
+OVERRIDE_TIP = ('Спершу збережіть підстановку в репозиторій: позначка стосується файлів '
+                'у texture/.')
+STALE_TIP = 'Спершу опублікуйте DDS («Опублікувати DDS»)'
+
+
+def mark_tooltips(st: TabState) -> Dict[str, str]:
+    """Пояснення, чому позначки вимкнені (порожньо — без пояснення)."""
+    sel = list(st.selected)
+    if any(live_override(r, st.overrides) is not None for r in sel):
+        return {'mark_tested': OVERRIDE_TIP, 'mark_ready': OVERRIDE_TIP}
+    tested = STALE_TIP if any(r.dds_state not in TESTED_DDS_STATES for r in sel) else ''
+    return {'mark_tested': tested, 'mark_ready': ''}
 
 
 ACTIONS = ('refresh', 'add_files', 'override', 'clear_override', 'mark_tested', 'mark_ready',
@@ -246,7 +272,7 @@ def enabled_actions(st: TabState) -> Dict[str, bool]:
     sel = list(st.selected)
     n = len(sel)
     free = not st.busy
-    has_override = any(r.override is not None for r in sel)
+    has_override = any(live_override(r, st.overrides) is not None for r in sel)
     # Позначка стосується файлів у репозиторії: з підстановкою вона була б неправдивою.
     markable = n > 0 and not has_override
     return {
@@ -254,17 +280,67 @@ def enabled_actions(st: TabState) -> Dict[str, bool]:
         'add_files': free and st.loaded,
         'override': free and n == 1,
         'clear_override': free and has_override,
-        'mark_tested': free and markable and all(r.dds is not None for r in sel),
+        'mark_tested': free and markable and all(r.dds is not None
+                                                  and r.dds_state in TESTED_DDS_STATES
+                                                  for r in sel),
         'mark_ready': free and markable and all(r.dds is not None or r.png is not None
                                                  for r in sel),
         'publish': free and n > 0 and any(r.png is not None for r in sel),
         'open_folder': n == 1 and folder_of(sel[0]) is not None,
         'save_repo': free and has_override,
-        'build': free and n > 0 and all(effective_file(r) is not None for r in sel),
+        'build': free and n > 0 and all((live_override(r, st.overrides) or r.png or r.dds)
+                                        is not None for r in sel),
         'install': free and st.mod_dir is not None and not st.parked,
         'remove_test': free and st.parked,
         'open_result': st.mod_dir is not None,
     }
+
+
+# --- результат тестової збірки -------------------------------------------------------------
+COMPLETED = 'Completed: THREE mod files in '  # = build_mod.COMPLETED (рядок pack_linux)
+_MOD_SUFFIXES = ('.pak', '.utoc', '.ucas')
+
+
+def completed_mod_dir(line: str) -> Optional[Path]:
+    """Тека mod/ з рядка пакувальника «Completed: THREE mod files in <dist>/<час>/mod»."""
+    line = line.strip()
+    if not line.startswith(COMPLETED):
+        return None
+    rest = line[len(COMPLETED):].strip()
+    return Path(rest) if rest else None
+
+
+def mod_dir_ok(path: Optional[Path]) -> bool:
+    if path is None or not Path(path).is_dir():
+        return False
+    found = {p.suffix for p in Path(path).iterdir() if p.is_file()}
+    return all(s in found for s in _MOD_SUFFIXES)
+
+
+def dist_dirs(root) -> set:
+    dist = Path(root) / 'dist'
+    try:
+        return {p.name for p in dist.iterdir() if p.is_dir()}
+    except OSError:
+        return set()
+
+
+def pick_mod_dir(root, completed: Sequence[Path], before: set,
+                 after: Optional[set] = None) -> Optional[Path]:
+    """Тека результату саме цього запуску: рядок «Completed…» (рівно один), інакше рівно
+    одна нова тека dist/<час>, що з'явилась під час запуску; інакше None."""
+    if completed:
+        if len(set(completed)) != 1:
+            return None
+        mod = Path(completed[0])
+        if not mod.is_absolute():
+            mod = Path(root) / mod
+        return mod if mod_dir_ok(mod) else None
+    new = (dist_dirs(root) if after is None else set(after)) - set(before)
+    if len(new) != 1:
+        return None
+    mod = Path(root) / 'dist' / next(iter(new)) / 'mod'
+    return mod if mod_dir_ok(mod) else None
 
 
 # --- приймання файлів ------------------------------------------------------------------------
