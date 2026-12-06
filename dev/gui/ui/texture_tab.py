@@ -81,6 +81,8 @@ class TextureTab(QWidget):
         window.parkingBusyChanged.connect(self._on_parking_busy)
         if hasattr(window, 'closePendingChanged'):
             window.closePendingChanged.connect(lambda _v: self.update_buttons())
+        if hasattr(window, 'runnersChanged'):
+            window.runnersChanged.connect(self.update_buttons)
         self._read_parked()
         self.update_buttons()
         self.refresh()
@@ -276,7 +278,9 @@ class TextureTab(QWidget):
     # --- стан і кнопки --------------------------------------------------------------------
     def busy(self) -> bool:
         w = self.window_
+        any_running = getattr(w, 'any_runner_running', None)
         return (self._busy_action is not None or self.runner.is_running()
+                or bool(any_running and any_running())
                 or bool(getattr(w, 'parking_busy', False)) or bool(getattr(w, 'close_pending', False)))
 
     def selected_rows(self) -> List[catalog.TextureRow]:

@@ -37,6 +37,7 @@ class Runner(QObject):
     line = Signal(str)
     event = Signal(dict)
     finished = Signal(int)
+    runningChanged = Signal(bool)   # старт/завершення процесу (для блокування інших вкладок)
 
     def __init__(self, parent: Optional[QObject] = None,
                  kill_timeout_ms: int = KILL_TIMEOUT_MS) -> None:
@@ -76,6 +77,7 @@ class Runner(QObject):
         self._proc = proc
         self._splitter = LineSplitter()
         proc.start(str(argv[0]), [str(a) for a in argv[1:]])
+        self.runningChanged.emit(True)
 
     def cancel(self) -> None:
         """terminate(); якщо процес не завершився за 10 с — kill()."""
@@ -122,6 +124,7 @@ class Runner(QObject):
             proc.deleteLater()
         self._emit_lines(self._splitter.flush())
         self.finished.emit(code)
+        self.runningChanged.emit(False)
 
     @Slot(int, QProcess.ExitStatus)
     def _on_finished(self, exit_code: int, status: QProcess.ExitStatus) -> None:

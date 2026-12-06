@@ -47,6 +47,7 @@ def _placeholder(text: str) -> QWidget:
 class MainWindow(QMainWindow):
     parkingBusyChanged = Signal(bool)
     closePendingChanged = Signal(bool)
+    runnersChanged = Signal()   # будь-який процес стартував або завершився
 
     def __init__(self, root, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -166,6 +167,10 @@ class MainWindow(QMainWindow):
             self._runners.append(runner)
             runner.line.connect(self.append_log)
             runner.finished.connect(self._on_runner_finished)
+            runner.runningChanged.connect(lambda _v: self.runnersChanged.emit())
+
+    def any_runner_running(self) -> bool:
+        return any(r.is_running() for r in self._runners)
 
     def _on_runner_finished(self, _code: int) -> None:
         if self._close_pending and not any(r.is_running() for r in self._runners):

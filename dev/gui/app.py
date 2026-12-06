@@ -21,6 +21,7 @@ def main() -> int:
         return 1
     from ui import style
     from ui.main_window import MainWindow
+    from ui.build_tab import BuildTab
     from ui.texture_tab import TextureTab
 
     app = QApplication.instance() or QApplication(sys.argv)
@@ -28,6 +29,7 @@ def main() -> int:
     style.apply(app)
     window = MainWindow(ROOT)
     window.set_texture_tab(TextureTab(window))
+    window.set_build_tab(BuildTab(window))
     window.show()
     return app.exec()
 
