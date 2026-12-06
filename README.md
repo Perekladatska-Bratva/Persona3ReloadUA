@@ -211,8 +211,13 @@ P3R_PACK_TIMEOUT=900 \
 ### Збирання GUI
 
 ```bash
+python3 -m pip install -r dev/gui/requirements.txt
 ./dev/scripts/linux/build_gui.sh
 ```
+
+Оркестратор також підтримує `--partial`: переклад повний, а з текстур входять
+лише DDS зі статусом `ready` у `texture/readiness.json`. Докладніше:
+[dev/gui/README.md](dev/gui/README.md).
 
 ## Windows
 
@@ -232,7 +237,7 @@ dev/tools/iostore/bin/retoc.exe
 
 ### GUI
 
-Встановіть Python 3.11+ із Tkinter. Якщо Pillow відсутній, запустіть:
+Встановіть Python 3.10+. Залежності GUI (PySide6, Pillow) встановлює:
 
 ```text
 dev/scripts/windows/install_gui_dependencies.bat

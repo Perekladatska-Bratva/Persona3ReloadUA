@@ -27,6 +27,28 @@ class BuildWrapperTests(unittest.TestCase):
                        'py -3 dev\\tools\\build\\build_mod.py %*', 'pause', 'exit /b'):
             self.assertIn(needle, text)
 
+    def test_gui_requirements_pinned(self):
+        lines = (ROOT/'dev/gui/requirements.txt').read_text(encoding='utf-8').split()
+        self.assertEqual(lines, ['PySide6-Essentials>=6.7,<7', 'Pillow>=11,<14'])
+
+    def test_gui_bat_checks_pyside6_not_tkinter(self):
+        for name in ('build_gui.bat', 'install_gui_dependencies.bat'):
+            raw = (ROOT/'dev/scripts/windows'/name).read_bytes()
+            self.assertNotIn(b'\n', raw.replace(b'\r\n', b''), name)
+            self.assertNotIn('tkinter', raw.decode('utf-8').lower(), name)
+        text = (ROOT/'dev/scripts/windows/build_gui.bat').read_text(encoding='utf-8')
+        self.assertIn('import PySide6', text)
+        self.assertIn('PIL', text)
+        self.assertIn('dev\\gui\\app.py', text)
+        self.assertIn('-r dev\\gui\\requirements.txt',
+                      (ROOT/'dev/scripts/windows/install_gui_dependencies.bat').read_text(encoding='utf-8'))
+
+    def test_gui_sh_runs_app(self):
+        text = (ROOT/'dev/scripts/linux/build_gui.sh').read_text(encoding='utf-8')
+        self.assertIn('dev/gui/app.py', text)
+        self.assertNotIn('tkinter', text.lower())
+        self.assertIn('PySide6', text)
+
 
 if __name__ == '__main__':
     unittest.main()
