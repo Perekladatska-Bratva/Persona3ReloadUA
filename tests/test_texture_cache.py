@@ -219,4 +219,153 @@ class StateTests(unittest.TestCase):
             self.assertFalse((root/'workspace').exists())
 
 
+def _png_bytes(w,h):
+    import struct
+    return b'\x89PNG\r\n\x1a\n'+struct.pack('>I4sII',13,b'IHDR',w,h)+b'rest'
+
+
+def _dead_pid():
+    proc=subprocess.Popen([sys.executable,'-c','pass']);proc.wait()
+    return proc.pid
+
+
+class ThreadsAndPendingTests(unittest.TestCase):
+    REL='Xrd777/Test.dds'
+
+    def fixture(self,root):
+        return CacheTests.fixture(self,root)
+
+    def run_convert(self,root,png,env):
+        seen={}
+        def encode(args,**kwargs):
+            seen['env']=kwargs['env']
+            seen['owner']=(Path(args[-1]).parent/'owner.pid').read_text().strip()
+            Path(args[-1]).write_bytes(b'compiled')
+        with patch.dict(sys.modules,{'p3rtex':CacheTests.fake_module(self)}),\
+             patch.object(m.subprocess,'run',side_effect=encode),patch.dict(m.os.environ,env,clear=False):
+            m.convert(root,png,self.REL)
+        return seen
+
+    def test_threads_from_env_variable(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);png,_=self.fixture(root)
+            seen=self.run_convert(root,png,{'P3R_TEXTURE_THREADS':'3'})
+            self.assertEqual(seen['env']['OMP_NUM_THREADS'],'3')
+            self.assertEqual(seen['owner'],str(m.os.getpid()))
+
+    def test_threads_default_cpu_count(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);png,_=self.fixture(root)
+            env=dict(m.os.environ);env.pop('P3R_TEXTURE_THREADS',None)
+            with patch.dict(m.os.environ,env,clear=True),patch.object(m.os,'cpu_count',return_value=5):
+                seen=self.run_convert(root,png,{})
+            self.assertEqual(seen['env']['OMP_NUM_THREADS'],'5')
+            with patch.object(m.os,'cpu_count',return_value=None),patch.dict(m.os.environ,env,clear=True):
+                self.assertEqual(m.thread_count(),1)
+
+    def test_threads_invalid_value(self):
+        for bad in ('0','-2','abc'):
+            with patch.dict(m.os.environ,{'P3R_TEXTURE_THREADS':bad}):
+                with self.assertRaisesRegex(ValueError,'P3R_TEXTURE_THREADS'):
+                    m.thread_count()
+
+    def test_cleanup_pending_removes_only_orphans(self):
+        import os,time
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);cache=root/'workspace/texture-dds-cache'
+            def make(name,pid=None,age=0):
+                p=cache/name;p.mkdir(parents=True);(p/'input.png').write_bytes(b'x')
+                if pid is not None:(p/'owner.pid').write_text(str(pid))
+                if age:
+                    t=time.time()-age;os.utime(p,(t,t))
+                return p
+            dead=make('pending-dead',_dead_pid())
+            live=make('pending-live',os.getpid())
+            old=make('pending-old',age=3600)
+            fresh=make('pending-fresh')
+            garbage=make('pending-garbage','not a pid')
+            other=make('keep-me',_dead_pid())
+            (cache/'abc.dds').write_bytes(b'cached')
+            removed=m.cleanup_pending(root)
+            self.assertEqual(sorted(Path(p).name for p in removed),['pending-dead','pending-garbage','pending-old'])
+            self.assertFalse(dead.exists());self.assertFalse(old.exists());self.assertFalse(garbage.exists())
+            self.assertTrue(live.exists());self.assertTrue(fresh.exists());self.assertTrue(other.exists())
+            self.assertTrue((cache/'abc.dds').exists())
+            self.assertEqual(m.cleanup_pending(root/'nowhere'),[])
+
+
+class CliTests(unittest.TestCase):
+    REL='Xrd777/Test.dds'
+
+    def fixture(self,root):
+        png,asset=CacheTests.fixture(self,root)
+        png.write_bytes(_png_bytes(64,32))
+        dds=root/'texture/dds'/self.REL;dds.parent.mkdir(parents=True)
+        # DX10 header with DXGI 98 (BC7_UNORM)
+        import struct
+        head=bytearray(148);head[:4]=b'DDS ';struct.pack_into('<II',head,12,32,64)
+        struct.pack_into('<I4s',head,80,4,b'DX10');struct.pack_into('<I',head,128,98)
+        dds.write_bytes(bytes(head))
+        return png,dds
+
+    def run_cli(self,root,argv,convert):
+        import contextlib,io
+        buf=io.StringIO()
+        with patch.object(m,'convert',side_effect=convert),contextlib.redirect_stdout(buf):
+            code=m.main(argv,root=root)
+        lines=buf.getvalue().splitlines()
+        events=[json.loads(l[len('@@P3R '):]) for l in lines if l.startswith('@@P3R ')]
+        return code,events,lines
+
+    def test_publish_events_and_result(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);png,dds=self.fixture(root)
+            code,events,lines=self.run_cli(root,['publish','--json-events',self.REL],StateTests.fake_convert.__get__(StateTests()))
+            self.assertEqual(code,0)
+            self.assertEqual([e['event'] for e in events],['publish-start','publish-item','publish-done'])
+            self.assertEqual(events[0]['total'],1)
+            self.assertEqual(events[1],{'event':'publish-item','index':1,'total':1,'rel':self.REL,
+                                        'width':64,'height':32,'format':'BC7'})
+            res=events[2]['result']
+            self.assertEqual((res['updated'],res['unchanged']),(1,0))
+            self.assertEqual(res['published'],{self.REL:[m.digest(dds),m.digest(png)]})
+            self.assertEqual(len(res['backups']),1)
+            self.assertTrue(any('PNG 1/1' in l for l in lines))
+
+    def test_publish_without_json_events_prints_no_events(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);self.fixture(root)
+            code,events,lines=self.run_cli(root,['publish',self.REL],StateTests.fake_convert.__get__(StateTests()))
+            self.assertEqual(code,0);self.assertEqual(events,[])
+            self.assertTrue(lines)
+
+    def test_publish_error_keeps_dds_and_exits_nonzero(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);png,dds=self.fixture(root);before=dds.read_bytes()
+            code,events,_=self.run_cli(root,['publish','--json-events',self.REL],RuntimeError('boom'))
+            self.assertNotEqual(code,0)
+            self.assertEqual(events[-1]['event'],'error');self.assertIn('boom',events[-1]['message'])
+            self.assertEqual(dds.read_bytes(),before)
+            self.assertFalse((root/'workspace/texture-publications.json').exists())
+
+    def test_publish_invalid_rel_is_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);self.fixture(root)
+            code,events,_=self.run_cli(root,['publish','--json-events','../x.dds'],AssertionError('no'))
+            self.assertNotEqual(code,0);self.assertEqual(events[-1]['event'],'error')
+
+    def test_publish_cleans_orphan_pending(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);self.fixture(root)
+            orphan=root/'workspace/texture-dds-cache/pending-x';orphan.mkdir(parents=True)
+            (orphan/'owner.pid').write_text(str(_dead_pid()))
+            code,_,_=self.run_cli(root,['publish','--json-events',self.REL],StateTests.fake_convert.__get__(StateTests()))
+            self.assertEqual(code,0);self.assertFalse(orphan.exists())
+
+    def test_script_entry_point_runs(self):
+        out=subprocess.run([sys.executable,str(ROOT/'dev/tools/dds_l10n/texture_cache.py'),'publish','--help'],
+                           capture_output=True,text=True,timeout=60)
+        self.assertEqual(out.returncode,0);self.assertIn('--json-events',out.stdout)
+
+
 if __name__=='__main__':unittest.main()

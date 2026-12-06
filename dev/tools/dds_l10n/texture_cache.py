@@ -6,6 +6,8 @@ import io
 import json
 import os
 import shutil
+import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -65,6 +67,87 @@ def lookup(root, png, relative):
     return None
 
 
+PENDING_PREFIX = 'pending-'
+OWNER_FILE = 'owner.pid'
+# Тека pending-* без owner.pid (стара версія або щойно створена) вважається покинутою
+# лише після цього віку: owner.pid пишеться одразу після створення теки.
+PENDING_GRACE_SECONDS = 60
+
+
+def thread_count():
+    """Потоки CPU-кодека BC6H/BC7: P3R_TEXTURE_THREADS (ціле ≥1) або os.cpu_count()."""
+    raw = os.environ.get('P3R_TEXTURE_THREADS', '').strip()
+    if raw:
+        try:
+            value = int(raw)
+        except ValueError:
+            value = 0
+        if value < 1:
+            raise ValueError(f'P3R_TEXTURE_THREADS must be an integer >= 1 (got {raw!r})')
+        return value
+    return max(1, os.cpu_count() or 1)
+
+
+def _pid_alive(pid):
+    if pid <= 0:
+        return False
+    if pid == os.getpid():
+        return True
+    if os.name == 'nt':
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def cleanup_pending(root, *, grace=PENDING_GRACE_SECONDS):
+    """Видаляє покинуті workspace/texture-dds-cache/pending-* (процес-власник мертвий,
+    напр. після скасування публікації). Теки живих процесів не чіпає. Повертає видалені шляхи."""
+    cache = Path(root)/'workspace/texture-dds-cache'
+    removed = []
+    try:
+        candidates = sorted(p for p in cache.iterdir() if p.is_dir() and p.name.startswith(PENDING_PREFIX))
+    except OSError:
+        return removed
+    now = time.time()
+    for folder in candidates:
+        try:
+            text = (folder/OWNER_FILE).read_text().strip()
+        except FileNotFoundError:
+            try:
+                if now - folder.stat().st_mtime < grace:
+                    continue
+            except OSError:
+                continue
+        except OSError:
+            continue
+        else:
+            try:
+                if _pid_alive(int(text)):
+                    continue
+            except ValueError:
+                pass
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            removed.append(folder)
+    return removed
+
+
 def convert(root, png, relative, *, allow_resize=False):
     root, png, relative = Path(root), Path(png), Path(relative).with_suffix('.dds')
     key, key_data = cache_key(root, png, relative, allow_resize=allow_resize)
@@ -82,8 +165,11 @@ def convert(root, png, relative, *, allow_resize=False):
         pass
     sys.path.insert(0,str(src))
     import p3rtex
-    with tempfile.TemporaryDirectory(prefix='pending-',dir=cache) as tmp:
+    threads = thread_count()
+    with tempfile.TemporaryDirectory(prefix=PENDING_PREFIX,dir=cache) as tmp:
         tmp = Path(tmp)
+        # Маркер власника: publish CLI прибирає pending-* лише мертвих процесів.
+        (tmp/OWNER_FILE).write_text(str(os.getpid()))
         snapshot = tmp/'input.png'
         # Work from a snapshot so the artist cannot change a PNG halfway
         # through a slow BC7 encode without us noticing.
@@ -96,7 +182,7 @@ def convert(root, png, relative, *, allow_resize=False):
             if tex is None:
                 raise ValueError(f'[PNG ERROR] Not a texture: {asset}')
             tex.get_dds().save(str(reference))
-        print(f'[PNG -> DDS] {relative}',flush=True)
+        print(f'[PNG -> DDS] {relative} threads={threads}',flush=True)
         # A 2048×2048 BC7 texture on Linux uses the CPU codec and can exceed
         # ten minutes at normal quality. Keep the timeout configurable, while
         # allowing an hour by default for large assets. GUI cancellation still
@@ -110,7 +196,7 @@ def convert(root, png, relative, *, allow_resize=False):
                             '--quality','normal',*(['--allow-resize'] if allow_resize else []),
                             str(snapshot),str(reference),str(generated)],check=True,
                            timeout=timeout_seconds,
-                           env=dict(os.environ,OMP_NUM_THREADS='1'))
+                           env=dict(os.environ,OMP_NUM_THREADS=str(threads)))
         except subprocess.TimeoutExpired as error:
             raise RuntimeError(
                 f'[PNG ERROR] {relative}: normal-quality conversion exceeded {timeout_seconds}s. '
@@ -181,11 +267,45 @@ def _backup_dds(root, relative, stamp):
     return bak
 
 
-def publish(root, relatives, *, log=print):
+_DXGI = {70: 'BC1', 71: 'BC1', 72: 'BC1', 73: 'BC2', 74: 'BC2', 75: 'BC2', 76: 'BC3', 77: 'BC3',
+         78: 'BC3', 79: 'BC4', 80: 'BC4', 81: 'BC4', 82: 'BC5', 83: 'BC5', 84: 'BC5',
+         94: 'BC6H', 95: 'BC6H', 96: 'BC6H', 97: 'BC7', 98: 'BC7', 99: 'BC7',
+         28: 'RGBA8', 29: 'RGBA8', 87: 'BGRA8', 91: 'BGRA8', 61: 'R8'}
+_FOURCC = {b'DXT1': 'BC1', b'DXT3': 'BC2', b'DXT5': 'BC3', b'ATI1': 'BC4', b'BC4U': 'BC4',
+           b'ATI2': 'BC5', b'BC5U': 'BC5'}
+
+
+def texture_info(root, png, relative):
+    """{'width','height','format'} для рядка прогресу: розмір — з заголовка PNG, формат — з
+    наявного DDS у texture/dds (None, якщо невідомо). Без декодування зображень."""
+    info = {'width': None, 'height': None, 'format': None}
+    try:
+        with Path(png).open('rb') as f:
+            head = f.read(24)
+        if len(head) >= 24 and head[:8] == b'\x89PNG\r\n\x1a\n':
+            info['width'], info['height'] = struct.unpack_from('>II', head, 16)
+    except OSError:
+        pass
+    try:
+        with (Path(root)/'texture/dds'/relative).open('rb') as f:
+            head = f.read(148)
+        if len(head) >= 128 and head[:4] == b'DDS ':
+            fourcc = struct.unpack_from('<4s', head, 84)[0]
+            if fourcc == b'DX10' and len(head) >= 148:
+                info['format'] = _DXGI.get(struct.unpack_from('<I', head, 128)[0])
+            else:
+                info['format'] = _FOURCC.get(fourcc)
+    except OSError:
+        pass
+    return info
+
+
+def publish(root, relatives, *, log=print, on_start=None, on_item=None):
     """Convert (through the cache) and atomically publish DDS files.
 
     Повертає {'updated', 'unchanged', 'published': {rel: (dds_sha256, png_sha256)},
-    'backups': [шляхи]}: ``published`` — саме та пара, що записана в
+    'backups': [шляхи]}. ``on_start(total)`` — перед першою конвертацією; ``on_item(index,
+    total, rel, info)`` — перед кожною (info: texture_info). ``published`` — саме та пара, що записана в
     workspace/texture-publications.json (DDS, отриманий із цього PNG). Наявний DDS,
     що відрізняється від результату конвертації (напр. DDS від художника), перед
     заміною копіюється в workspace/backups/<YYYY-MM-DD_HH-mm-ss>/texture/dds/<rel>.
@@ -200,8 +320,12 @@ def publish(root, relatives, *, log=print):
     updated = unchanged = 0
     published, backups = {}, []
     stamp = time.strftime('%Y-%m-%d_%H-%M-%S')
+    if on_start is not None:
+        on_start(len(pngs))
     for index, (relative, png) in enumerate(pngs, 1):
         log(f'PNG {index}/{len(pngs)}: {relative.as_posix()}')
+        if on_item is not None:
+            on_item(index, len(pngs), relative.as_posix(), texture_info(root, png, relative))
         cached = convert(root, png, relative)
         target = root/'texture/dds'/relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -269,3 +393,64 @@ def precompile(root, selected=None):
     result = publish(root, todo, log=lambda m: print(m, flush=True))
     print(f'PNG_PRECOMPILE_DONE: {len(files)}; updated={result["updated"]}; unchanged={result["unchanged"]+skipped}',flush=True)
     return len(files)
+
+
+EVENT_PREFIX = '@@P3R '
+
+
+def _cli_publish(root, rels, json_events):
+    def emit(event):
+        if json_events:
+            print(EVENT_PREFIX + json.dumps(event, ensure_ascii=False), flush=True)
+
+    def say(text):
+        print(text, flush=True)
+
+    try:
+        for folder in cleanup_pending(root):
+            say(f'Прибрано покинуту тимчасову теку: {folder}')
+        say(f'Потоків кодека: {thread_count()} (P3R_TEXTURE_THREADS)')
+
+        def item(index, total, rel, info):
+            emit({'event': 'publish-item', 'index': index, 'total': total, 'rel': rel, **info})
+
+        result = publish(root, rels, log=say,
+                         on_start=lambda total: emit({'event': 'publish-start', 'total': total}),
+                         on_item=item)
+    except Exception as error:  # noqa: BLE001 — повідомлення для GUI/журналу
+        say(f'[PNG ERROR] {error}')
+        emit({'event': 'error', 'message': str(error)})
+        return 1
+    result = {'updated': result['updated'], 'unchanged': result['unchanged'],
+              'published': {rel: list(pair) for rel, pair in result['published'].items()},
+              'backups': [str(b) for b in result['backups']]}
+    say(f'DDS опубліковано: оновлено {result["updated"]}, без змін {result["unchanged"]}')
+    emit({'event': 'publish-done', 'result': result})
+    return 0
+
+
+def main(argv=None, *, root=None):
+    import argparse
+    parser = argparse.ArgumentParser(prog='texture_cache.py',
+                                     description='Кеш конвертацій PNG -> DDS і публікація в texture/dds.')
+    sub = parser.add_subparsers(dest='command', required=True)
+    pub = sub.add_parser('publish', help='Конвертувати PNG і опублікувати DDS у texture/dds',
+                         description='REL — шлях .dds відносно texture/dds (Xrd777/.../X.dds). '
+                                     'Потоки кодека: P3R_TEXTURE_THREADS (за замовчуванням — усі CPU).')
+    pub.add_argument('--json-events', action='store_true', help='друкувати події @@P3R {json}')
+    pub.add_argument('rels', nargs='+', metavar='REL')
+    args = parser.parse_args(argv)
+    root = Path(root) if root is not None else Path(__file__).resolve().parents[3]
+    return _cli_publish(root, args.rels, args.json_events)
+
+
+def _terminate(signum, _frame):
+    # Скасування з GUI (SIGTERM групі процесів): SystemExit розкручує стек, тож
+    # TemporaryDirectory прибирає pending-*, а subprocess.run добиває конвертер.
+    raise SystemExit(128 + signum)
+
+
+if __name__ == '__main__':
+    if hasattr(signal, 'SIGTERM'):
+        signal.signal(signal.SIGTERM, _terminate)
+    sys.exit(main())
