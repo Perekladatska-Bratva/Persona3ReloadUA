@@ -471,12 +471,14 @@ class TextureTab(QWidget):
         if self.busy():
             return False
         self._busy_action = name
+        self._set_window_busy(True)
         self.window_.set_status_text(f'{name}…')
         self.window_.set_progress(0, 0)
         self.update_buttons()
 
         def done(value, error) -> None:
             self._busy_action = None
+            self._set_window_busy(False)
             self.window_.set_progress(0)
             if error is not None:
                 self.window_.append_log(f'{name}: помилка: {error}')
@@ -494,6 +496,11 @@ class TextureTab(QWidget):
         run_in_background(fn, done)
         return True
 
+    def _set_window_busy(self, busy: bool) -> None:
+        setter = getattr(self.window_, 'set_texture_action_busy', None)
+        if setter is not None:
+            setter(busy)
+
     def mark_tested(self) -> None:
         rels = [r.rel for r in self.selected_rows()]
         if not rels:
@@ -501,8 +508,8 @@ class TextureTab(QWidget):
         root = self.root
         self._run_action(
             'Позначка tested',
-            lambda: readiness.mark(root, rels, 'tested', by=readiness.current_user(root)),
-            lambda n: f'Позначено tested: {n}.')
+            lambda: tl.tested_job(root, rels, readiness.current_user(root)),
+            lambda n: f'Позначено tested: {n}.', error_text='Позначку tested не записано.')
 
     def mark_ready(self) -> None:
         rels = [r.rel for r in self.selected_rows()]
@@ -515,8 +522,8 @@ class TextureTab(QWidget):
 
         def ok(res) -> str:
             pub = res.get('published')
-            extra = (f' (DDS опубліковано: оновлено {pub["updated"]}, без змін {pub["unchanged"]})'
-                     if pub else '')
+            extra = (f' (DDS опубліковано: оновлено {pub["updated"]}, без змін {pub["unchanged"]}'
+                     + tl.backups_text(pub) + ')' if pub else '')
             return f'Позначено ready: {res["marked"]}{extra}.'
 
         self._run_action(
@@ -532,7 +539,8 @@ class TextureTab(QWidget):
         self._run_action(
             'Публікація DDS',
             lambda: texture_cache.publish(root, rels, log=log),
-            lambda res: f'DDS опубліковано: оновлено {res["updated"]}, без змін {res["unchanged"]}.')
+            lambda res: (f'DDS опубліковано: оновлено {res["updated"]}, без змін {res["unchanged"]}'
+                         + tl.backups_text(res) + '.'))
 
     def choose_override(self) -> None:
         sel = self.selected_rows()
@@ -616,6 +624,12 @@ class TextureTab(QWidget):
         items = [(r.rel, self.overrides[r.rel]) for r in self.selected_rows()
                  if r.rel in self.overrides]
         if not items:
+            return
+        rows = {r.rel: r for r in self.selected_rows()}
+        dds_over_png = [rel for rel, src in items
+                        if src.suffix.lower() == '.dds' and rows[rel].png is not None]
+        if dds_over_png and not self._confirm('Зберегти в репозиторій', tl.DDS_OVER_PNG_WARNING,
+                                              '\n'.join(dds_over_png)):
             return
         listing = '\n'.join(f'{rel} ← {src}' for rel, src in items)
         if not self._confirm('Зберегти в репозиторій',

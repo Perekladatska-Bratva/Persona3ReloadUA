@@ -417,20 +417,74 @@ def droppable(paths: Iterable[Path]) -> List[Path]:
 
 
 # --- фонові задачі (виконуються поза GUI-потоком) ----------------------------------------------
+DDS_OVER_PNG_WARNING = ('PNG має пріоритет: цей DDS буде перезаписано під час публікації з PNG '
+                        '(«Позначити ready», «Опублікувати DDS», повна збірка з «Оновити DDS із '
+                        'PNG»). Попередній DDS тоді буде скопійовано в workspace/backups/<час>/.\n\n'
+                        'Зберегти DDS усе одно?')
+
+
+def backups_text(result) -> str:
+    """Хвіст повідомлення про публікацію: скільки замінених DDS скопійовано в бекап."""
+    n = len((result or {}).get('backups') or [])
+    return f', резервних копій DDS: {n} (workspace/backups/)' if n else ''
+
+
+def disk_pair(root, rel: str) -> Tuple[Optional[str], Optional[str]]:
+    """(sha256 DDS | None, sha256 PNG | None) файлів репозиторію для rel — зараз."""
+    root = Path(root)
+    dds = root / 'texture/dds' / rel
+    png = (root / 'texture/png' / rel).with_suffix('.png')
+    return (readiness.digest(dds) if dds.is_file() else None,
+            readiness.digest(png) if png.is_file() else None)
+
+
+def _checked_pairs(root: Path, rels: Sequence[str], records) -> Tuple[Dict[str, tuple], List[str]]:
+    """Пари хешів, обчислені ДО перевірки стану, для рядків зі станом DDS ∈ NO_PUBLISH_STATES;
+    решта — у другому списку. Якщо файл зміниться після перевірки, readiness.mark(expected=…)
+    це помітить і нічого не запише."""
+    pairs: Dict[str, tuple] = {}
+    other: List[str] = []
+    for rel in rels:
+        pair = disk_pair(root, rel)
+        if texture_cache.dds_state(root, rel, records) in NO_PUBLISH_STATES:
+            pairs[rel] = pair
+        else:
+            other.append(rel)
+    return pairs, other
+
+
 def ready_job(root, rels: Sequence[str], note: str, by: str,
               log: Callable[[str], None] = print) -> dict:
     """Позначка ready: спершу публікація DDS для рядків зі станом ∉ {current, no-png};
-    помилка публікації — виняток, статус не змінюється."""
+    помилка публікації — виняток, статус не змінюється. Записуються саме опубліковані
+    (або перевірені) пари хешів DDS+PNG: якщо PNG/DDS змінилися після публікації чи
+    перевірки — виняток, жодної позначки."""
     root = Path(root)
     records = readiness.load(root)
-    need = [rel for rel in rels
-            if texture_cache.dds_state(root, rel, records) not in NO_PUBLISH_STATES]
+    pairs, need = _checked_pairs(root, rels, records)
     published = None
     if need:
         log(f'Публікація DDS перед позначкою ready: {len(need)}')
         published = texture_cache.publish(root, need, log=log)
-    count = readiness.mark(root, list(rels), 'ready', by=by, note=note)
+        done = published.get('published', {})
+        missing = [rel for rel in need if rel not in done]
+        if missing:
+            raise RuntimeError('DDS не опубліковано (немає PNG?): ' + ', '.join(sorted(missing))
+                               + '. Позначку не записано.')
+        pairs.update({rel: tuple(done[rel]) for rel in need})
+    count = readiness.mark(root, list(rels), 'ready', by=by, note=note, expected=pairs)
     return {'marked': count, 'published': published, 'publish_needed': need}
+
+
+def tested_job(root, rels: Sequence[str], by: str) -> int:
+    """Позначка tested лише для актуальних DDS (стан ∈ {current, no-png}) — перевірка
+    у фоновій задачі, а не за станом каталогу; записується перевірена пара хешів."""
+    root = Path(root)
+    pairs, bad = _checked_pairs(root, rels, readiness.load(root))
+    if bad:
+        raise RuntimeError('DDS неактуальний (застарів, немає або невідомо) — спершу '
+                           'опублікуйте DDS: ' + ', '.join(sorted(bad)) + '. Позначку не записано.')
+    return readiness.mark(root, list(rels), 'tested', by=by, expected=pairs)
 
 
 def decode_image(path) -> Tuple[bytes, int, int]:

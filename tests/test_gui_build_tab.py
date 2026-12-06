@@ -170,5 +170,17 @@ class BuildTabTests(unittest.TestCase):
         self.assertTrue(self.tab.build_button.isEnabled())
 
 
+    def test_texture_action_blocks_build_and_install(self):
+        self.run_fake('ok')
+        self.assertTrue(self.tab.build_button.isEnabled())
+        self.assertTrue(self.tab.install_button.isEnabled())
+        self.window.set_texture_action_busy(True)
+        self.assertTrue(self.tab._other_busy())
+        self.assertFalse(self.tab.build_button.isEnabled())
+        self.assertFalse(self.tab.install_button.isEnabled())
+        self.window.set_texture_action_busy(False)
+        self.assertTrue(self.tab.build_button.isEnabled())
+        self.assertTrue(self.tab.install_button.isEnabled())
+
 if __name__ == '__main__':
     unittest.main()

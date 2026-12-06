@@ -167,23 +167,55 @@ def _check_rel(name: str) -> Path:
     return rel
 
 
-def mark(root, rels: list[str], status: str, *, by: str, note: str = '') -> int:
+def _check_expected(root: Path, rel: Path, pair) -> None:
+    """Файли на диску мають бути саме тією парою (DDS, PNG|None), яку перевірено/опубліковано."""
+    dds_hash, png_hash = pair
+    name = rel.as_posix()
+    if digest(root / 'texture/dds' / rel) != dds_hash:
+        raise RuntimeError(f'DDS змінився після перевірки: {name}. Позначку не записано; '
+                           'оновіть список і повторіть.')
+    png = _png_path(root, name)
+    if png_hash is None:
+        if png.is_file():
+            raise RuntimeError(f'PNG змінився після перевірки (з\'явився новий PNG): {name}. '
+                               'Позначку не записано; оновіть список і повторіть.')
+    elif not png.is_file() or digest(png) != png_hash:
+        raise RuntimeError(f'PNG змінився після перевірки (не відповідає опублікованому DDS): '
+                           f'{name}. Позначку не записано; опублікуйте DDS ще раз.')
+
+
+def mark(root, rels: list[str], status: str, *, by: str, note: str = '',
+         expected: dict[str, tuple[str, str | None]] | None = None) -> int:
+    """Записує статус для rels.
+
+    ``expected`` — {rel: (dds_sha256, png_sha256|None)}: пара, яку викликач перевірив або
+    опублікував. Тоді записуються саме ці хеші, а якщо файли на диску вже інші — виняток
+    (RuntimeError) і нічого не записується для жодного rel. Без ``expected`` хешується
+    те, що лежить на диску зараз.
+    """
     if status not in ('tested', 'ready'):
         raise ValueError(f'Недопустимий статус для позначки: {status}')
     root = Path(root)
     names = sorted(set(rels))
+    pairs: dict[str, tuple[str, str | None]] = {}
     for name in names:  # validate the whole selection before touching the file
         rel = _check_rel(name)
         if not (root / 'texture/dds' / rel).is_file():
             raise FileNotFoundError(f'DDS не знайдено: {root / "texture/dds" / rel}')
+        if expected is not None:
+            pair = expected.get(name, expected.get(rel.as_posix()))
+            if pair is None:
+                raise ValueError(f'Немає перевіреної пари хешів для {name}')
+            _check_expected(root, rel, pair)
+            pairs[rel.as_posix()] = (pair[0], pair[1])
+        else:
+            png = _png_path(root, rel.as_posix())
+            pairs[rel.as_posix()] = (digest(root / 'texture/dds' / rel),
+                                     digest(png) if png.is_file() else None)
     records = load(root)
     at = datetime.now().replace(microsecond=0).isoformat()
-    for name in names:
-        rel = _check_rel(name)
-        png = _png_path(root, rel.as_posix())
-        records[rel.as_posix()] = Record(
-            status, digest(root / 'texture/dds' / rel),
-            digest(png) if png.is_file() else None, by, at, note)
+    for name, (dds_hash, png_hash) in pairs.items():
+        records[name] = Record(status, dds_hash, png_hash, by, at, note)
     save(root, records)
     return len(names)
 

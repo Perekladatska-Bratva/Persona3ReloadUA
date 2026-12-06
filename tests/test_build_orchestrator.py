@@ -512,6 +512,34 @@ class PartialBuild(unittest.TestCase):
             self.assertIn('Текстури: 1 (ready 0, tested 0, untested 1)', r.stdout)
             self.assertEqual([e['event'] for e in events_of(r.stdout)], ['textures'])
 
+    def test_check_only_partial_without_ready_fails_and_wipes_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, bin_dir = make_fixture(d)
+            old = root / 'build/partial-dds/old.dds'
+            old.parent.mkdir(parents=True)
+            old.write_bytes(b'old')
+            r = subprocess.run([sys.executable, str(root / 'dev/tools/build/build_mod.py'),
+                                '--check-only', '--partial', '--json-events'],
+                               env=fixture_env(bin_dir), stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True, timeout=30, cwd='/tmp')
+            self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn('Немає жодної ready-текстури', r.stderr)
+            self.assertEqual([e['event'] for e in events_of(r.stdout)], ['textures', 'error'])
+            self.assertEqual(old.read_bytes(), b'old')
+            self.assertTrue((root / 'build/staging/stale.txt').is_file())
+            self.assertEqual(order(root), [])
+
+    def test_check_only_partial_with_ready_passes(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, bin_dir = make_fixture(d)
+            readiness.mark(root, ['a.dds'], 'ready', by='t')
+            r = subprocess.run([sys.executable, str(root / 'dev/tools/build/build_mod.py'),
+                                '--check-only', '--partial'],
+                               env=fixture_env(bin_dir), stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True, timeout=30, cwd='/tmp')
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertFalse((root / 'build/partial-dds').exists())
+
     def test_full_build_warns_about_stale(self):
         with tempfile.TemporaryDirectory() as d:
             root, bin_dir = make_fixture(d)

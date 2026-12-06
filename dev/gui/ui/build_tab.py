@@ -98,6 +98,8 @@ class BuildTab(QWidget):
             window.closePendingChanged.connect(lambda _v: self.update_buttons())
         if hasattr(window, 'runnersChanged'):
             window.runnersChanged.connect(self.update_buttons)
+        if hasattr(window, 'textureActionBusyChanged'):
+            window.textureActionBusyChanged.connect(lambda _v: self.update_buttons())
         self._read_parked()
         self._on_mode()
 
@@ -129,6 +131,7 @@ class BuildTab(QWidget):
         w = self.window_
         any_running = getattr(w, 'any_runner_running', None)
         return bool(getattr(w, 'parking_busy', False)
+                    or getattr(w, 'texture_action_busy', False)
                     or (any_running is not None and any_running() and not self.running()))
 
     def _read_parked(self) -> None:

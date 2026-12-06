@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import importlib.metadata
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -167,8 +168,28 @@ def _check_dds_rel(name):
     return rel
 
 
+def _backup_dds(root, relative, stamp):
+    """Копія робочого DDS у workspace/backups/<stamp>/texture/dds/<rel> (без перезапису)."""
+    sub = Path('texture/dds')/relative
+    bak = Path(root)/'workspace/backups'/stamp/sub
+    n = 0
+    while bak.exists():
+        n += 1
+        bak = bak.with_name(f'{sub.stem}_{n}{sub.suffix}')
+    bak.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(Path(root)/sub, bak)
+    return bak
+
+
 def publish(root, relatives, *, log=print):
-    """Convert (through the cache) and atomically publish DDS files."""
+    """Convert (through the cache) and atomically publish DDS files.
+
+    Повертає {'updated', 'unchanged', 'published': {rel: (dds_sha256, png_sha256)},
+    'backups': [шляхи]}: ``published`` — саме та пара, що записана в
+    workspace/texture-publications.json (DDS, отриманий із цього PNG). Наявний DDS,
+    що відрізняється від результату конвертації (напр. DDS від художника), перед
+    заміною копіюється в workspace/backups/<YYYY-MM-DD_HH-mm-ss>/texture/dds/<rel>.
+    """
     root = Path(root)
     rels = [_check_dds_rel(n) for n in sorted(set(relatives))]
     pngs = [(r, (root/'texture/png'/r).with_suffix('.png')) for r in rels]
@@ -177,6 +198,8 @@ def publish(root, relatives, *, log=print):
     publication_path.parent.mkdir(parents=True, exist_ok=True)
     publications = _publications(root)
     updated = unchanged = 0
+    published, backups = {}, []
+    stamp = time.strftime('%Y-%m-%d_%H-%M-%S')
     for index, (relative, png) in enumerate(pngs, 1):
         log(f'PNG {index}/{len(pngs)}: {relative.as_posix()}')
         cached = convert(root, png, relative)
@@ -191,6 +214,10 @@ def publish(root, relatives, *, log=print):
             # Keep the existing mtime so unchanged DDS are not shown as modified.
             unchanged += 1
         else:
+            if target.is_file():
+                bak = _backup_dds(root, relative, stamp)
+                backups.append(str(bak))
+                log(f'Резервна копія DDS: {bak}')
             # Replace only after a successful conversion; never truncate a DDS.
             with tempfile.NamedTemporaryFile(dir=target.parent, delete=False, suffix='.tmp') as f:
                 pending = Path(f.name)
@@ -201,6 +228,7 @@ def publish(root, relatives, *, log=print):
             finally:
                 pending.unlink(missing_ok=True)
         publications[relative.as_posix()] = {'png_sha256':source_hash,'dds_sha256':cached_hash}
+        published[relative.as_posix()] = (cached_hash, source_hash)
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=publication_path.parent, delete=False) as f:
             pending = Path(f.name)
             json.dump(publications, f, ensure_ascii=False, indent=2)
@@ -208,7 +236,7 @@ def publish(root, relatives, *, log=print):
             os.replace(pending, publication_path)
         finally:
             pending.unlink(missing_ok=True)
-    return {'updated': updated, 'unchanged': unchanged}
+    return {'updated': updated, 'unchanged': unchanged, 'published': published, 'backups': backups}
 
 
 def precompile(root, selected=None):

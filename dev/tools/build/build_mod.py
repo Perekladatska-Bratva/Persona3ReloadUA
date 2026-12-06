@@ -184,6 +184,9 @@ def texture_summary(root: Path) -> dict:
     return {'total': len(files), **counts, 'stale': stale}
 
 
+NO_READY = 'Немає жодної ready-текстури: часткова збірка не має сенсу'
+
+
 def stage_partial_dds(root: Path, out: Path) -> Tuple[List[str], List[str]]:
     """Копіює лише ready DDS у out (стирається; тільки всередині root/build)."""
     root, out = Path(root), Path(out)
@@ -195,8 +198,7 @@ def stage_partial_dds(root: Path, out: Path) -> Tuple[List[str], List[str]]:
     for rel in _dds_files(root):
         (included if readiness.is_ready(root, rel, records) else skipped).append(rel)
     if not included:
-        raise BuildFailed('preflight', 'Підготовка',
-                          'Немає жодної ready-текстури: часткова збірка не має сенсу')
+        raise BuildFailed('preflight', 'Підготовка', NO_READY)
     if out.exists():
         shutil.rmtree(out)
     for rel in included:
@@ -353,6 +355,8 @@ def _build(args: argparse.Namespace, runner: 'Runner', platform: str) -> int:
         print(f"Увага: застарів DDS відносно PNG ({len(summary['stale'])}): "
               + ', '.join(summary['stale']), flush=True)
     runner.emit(event='textures', mode='partial' if args.partial else 'full', **summary)
+    if args.partial and not summary['ready']:
+        raise BuildFailed(*prep, NO_READY)   # і для --check-only; нічого ще не стерто
     if args.check_only:
         print(f'Перевірку пройдено: XML, текстури, mod/static. Staging: {staging}')
         return 0

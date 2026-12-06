@@ -48,6 +48,7 @@ class MainWindow(QMainWindow):
     parkingBusyChanged = Signal(bool)
     closePendingChanged = Signal(bool)
     runnersChanged = Signal()   # будь-який процес стартував або завершився
+    textureActionBusyChanged = Signal(bool)   # фонова дія вкладки текстур (публікація/позначка/запис)
 
     def __init__(self, root, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -55,6 +56,7 @@ class MainWindow(QMainWindow):
         self.root = Path(root)
         self._close_pending = False
         self.parking_busy = False
+        self.texture_action_busy = False
         self.texture_count: Optional[int] = None
         self.uncommitted: Optional[List[str]] = None
         self._uncommitted_running = False
@@ -233,6 +235,13 @@ class MainWindow(QMainWindow):
         self.refresh_status()
         self.set_status_text('Налаштування збережено.')
 
+    def set_texture_action_busy(self, busy: bool) -> None:
+        """Вкладка текстур виконує фонову дію, що пише у texture/ чи readiness.json."""
+        busy = bool(busy)
+        if self.texture_action_busy != busy:
+            self.texture_action_busy = busy
+            self.textureActionBusyChanged.emit(busy)
+
     # --- паркування ---------------------------------------------------------------------
     def refresh_parking(self) -> Optional[dict]:
         try:
@@ -293,6 +302,14 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, PARKING_TITLE,
                                     'Зачекайте: триває операція з ~mods. Вікно можна буде '
                                     'закрити після її завершення.')
+            event.ignore()
+            return
+        if self.texture_action_busy:
+            # Фонову задачу (публікація DDS, позначка, запис у репозиторій) не перервати
+            # безпечно: закриваємось лише після її завершення.
+            QMessageBox.information(self, 'Вихід',
+                                    'Зачекайте: триває дія з текстурами (публікація DDS, позначка '
+                                    'або збереження). Вікно можна буде закрити після її завершення.')
             event.ignore()
             return
         running = [r for r in self._runners if r.is_running()]

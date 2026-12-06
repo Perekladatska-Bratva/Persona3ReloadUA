@@ -113,6 +113,58 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(clear(self.root, [REL, 'nope.dds']), 1)
         self.assertEqual(load(self.root), {})
 
+    def _pair(self):
+        png = self.root / 'texture/png/A/T.png'
+        return (readiness.digest(self.root / 'texture/dds' / REL),
+                readiness.digest(png) if png.is_file() else None)
+
+    def test_mark_expected_records_exactly_given_hashes(self):
+        make(self.root)
+        pair = self._pair()
+        self.assertEqual(mark(self.root, [REL], 'ready', by='me', expected={REL: pair}), 1)
+        r = load(self.root)[REL]
+        self.assertEqual((r.dds_sha256, r.png_sha256), pair)
+        self.assertTrue(is_ready(self.root, REL, load(self.root)))
+
+    def test_mark_expected_rejects_png_changed_after_publish(self):
+        make(self.root, png=b'png-1')
+        pair = self._pair()
+        make(self.root, png=b'png-2')   # художник зберіг PNG між публікацією й позначкою
+        with self.assertRaises(RuntimeError) as ctx:
+            mark(self.root, [REL], 'ready', by='me', expected={REL: pair})
+        self.assertIn('змінився', str(ctx.exception))
+        self.assertFalse((self.root / readiness.READINESS).exists())
+
+    def test_mark_expected_rejects_dds_change_and_writes_nothing_for_any(self):
+        make(self.root, dds=b'dds-1')
+        other = self.root / 'texture/dds/B/U.dds'
+        other.parent.mkdir(parents=True)
+        other.write_bytes(b'u')
+        save(self.root, {'B/U.dds': Record('tested', 'old', None, 'x', 't')})
+        before = (self.root / readiness.READINESS).read_bytes()
+        pair = self._pair()
+        make(self.root, dds=b'dds-2')
+        with self.assertRaises(RuntimeError):
+            mark(self.root, ['B/U.dds', REL], 'ready', by='me',
+                 expected={REL: pair, 'B/U.dds': (readiness.digest(other), None)})
+        self.assertEqual((self.root / readiness.READINESS).read_bytes(), before)
+
+    def test_mark_expected_png_appeared_or_vanished(self):
+        make(self.root, png=None)
+        no_png = self._pair()
+        make(self.root)   # з'явився PNG
+        with self.assertRaises(RuntimeError):
+            mark(self.root, [REL], 'tested', by='me', expected={REL: no_png})
+        with self.assertRaises(RuntimeError):   # очікували PNG, а його вже немає
+            (self.root / 'texture/png/A/T.png').unlink()
+            mark(self.root, [REL], 'tested', by='me', expected={REL: (no_png[0], 'abc')})
+        self.assertFalse((self.root / readiness.READINESS).exists())
+
+    def test_mark_expected_must_cover_selection(self):
+        make(self.root)
+        with self.assertRaises(ValueError):
+            mark(self.root, [REL], 'ready', by='me', expected={})
+
     def test_save_load_roundtrip(self):
         rec = {REL: Record('tested', 'h', None, 'u', '2026-01-01T00:00:00', 'n')}
         save(self.root, rec)

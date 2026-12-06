@@ -125,7 +125,7 @@ class StateTests(unittest.TestCase):
             png.write_bytes(b'PNG v1')
             self.assertEqual(m.dds_state(root,self.REL),'missing')
             with patch.object(m,'convert',side_effect=self.fake_convert):
-                self.assertEqual(m.publish(root,[self.REL],log=lambda s:None),{'updated':1,'unchanged':0})
+                res=m.publish(root,[self.REL],log=lambda s:None);self.assertEqual((res['updated'],res['unchanged']),(1,0))
             self.assertEqual(m.dds_state(root,self.REL),'current')
             png.write_bytes(b'PNG v2')
             self.assertEqual(m.dds_state(root,self.REL),'stale')
@@ -163,8 +163,45 @@ class StateTests(unittest.TestCase):
             with patch.object(m,'convert',side_effect=self.fake_convert):
                 m.publish(root,[self.REL],log=lambda s:None)
                 dds=root/'texture/dds'/self.REL;stamp=dds.stat().st_mtime_ns
-                self.assertEqual(m.publish(root,[self.REL],log=lambda s:None),{'updated':0,'unchanged':1})
+                res=m.publish(root,[self.REL],log=lambda s:None);self.assertEqual((res['updated'],res['unchanged'],res['backups']),(0,1,[]))
             self.assertEqual(dds.stat().st_mtime_ns,stamp)
+
+    def test_publish_returns_published_pair(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);png,_=self.fixture(root)
+            with patch.object(m,'convert',side_effect=self.fake_convert):
+                res=m.publish(root,[self.REL],log=lambda s:None)
+            dds=root/'texture/dds'/self.REL
+            self.assertEqual(res['published'],{self.REL:(m.digest(dds),m.digest(png))})
+            entry=json.loads((root/'workspace/texture-publications.json').read_text())[self.REL]
+            self.assertEqual(res['published'][self.REL],(entry['dds_sha256'],entry['png_sha256']))
+            self.assertEqual(res['backups'],[])   # цілі не було — нічого бекапити
+
+    def test_publish_backs_up_overwritten_dds(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);self.fixture(root)
+            dds=root/'texture/dds'/self.REL;dds.parent.mkdir(parents=True);dds.write_bytes(b'ARTIST DDS')
+            with patch.object(m,'convert',side_effect=self.fake_convert):
+                res=m.publish(root,[self.REL],log=lambda s:None)
+            self.assertEqual(dds.read_bytes(),b'dds:PNG v1')
+            self.assertEqual(len(res['backups']),1)
+            bak=Path(res['backups'][0])
+            self.assertEqual(bak.read_bytes(),b'ARTIST DDS')
+            rel=bak.relative_to(root/'workspace/backups')
+            self.assertRegex(rel.parts[0],r'^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$')
+            self.assertEqual(Path(*rel.parts[1:]).as_posix(),'texture/dds/'+self.REL)
+
+    def test_publish_backup_does_not_clobber_existing_backup(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);png,_=self.fixture(root)
+            dds=root/'texture/dds'/self.REL;dds.parent.mkdir(parents=True);dds.write_bytes(b'first')
+            with patch.object(m,'convert',side_effect=self.fake_convert),patch.object(m.time,'strftime',return_value='2026-01-01_00-00-00'):
+                a=m.publish(root,[self.REL],log=lambda s:None)['backups']
+                png.write_bytes(b'PNG v2')
+                b=m.publish(root,[self.REL],log=lambda s:None)['backups']
+            self.assertNotEqual(a,b)
+            self.assertEqual(Path(a[0]).read_bytes(),b'first')
+            self.assertEqual(Path(b[0]).read_bytes(),b'dds:PNG v1')
 
     def test_precompile_output_line_unchanged(self):
         import contextlib,io

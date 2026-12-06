@@ -154,7 +154,8 @@ class TextureTabTests(unittest.TestCase):
 
         def fake_publish(root, rels, log=print):
             calls.append(('publish', list(rels)))
-            return {'updated': 1, 'unchanged': 0}
+            return {'updated': 1, 'unchanged': 0, 'backups': [],
+                    'published': {r: tl.disk_pair(root, r) for r in rels}}
 
         def spy_mark(*a, **kw):
             calls.append(('mark', list(a[1])))
@@ -406,6 +407,115 @@ class TextureTabTests(unittest.TestCase):
         self.assertTrue(self.tab.action_buttons['mark_ready'].isEnabled())
         self.select('A/one.dds')                     # DDS без PNG
         self.assertTrue(b.isEnabled())
+
+    def test_mark_tested_rechecks_dds_state_in_job(self):
+        """I1: каталог казав «немає PNG», а до запуску задачі з'явився PNG — tested не пишеться."""
+        self.select('A/one.dds')
+        self.assertTrue(self.tab.action_buttons['mark_tested'].isEnabled())
+        make_png(self.root / 'texture/png/A/one.png')
+        _n, ok = self.run_and_wait(self.tab.mark_tested)
+        self.assertFalse(ok)
+        self.assertNotIn('A/one.dds', readiness.load(self.root))
+        self.assertTrue(any('A/one.dds' in w for w in self.warnings))
+
+    def test_mark_ready_refuses_png_changed_after_publish(self):
+        """I1: PNG змінився між публікацією DDS і позначкою — помилка, статус не змінено."""
+        png = self.root / 'texture/png/A/B/two.png'
+
+        def publish_then_edit(root, rels, log=print):
+            pair = {r: tl.disk_pair(root, r) for r in rels}
+            make_png(png, value=3)
+            return {'updated': 1, 'unchanged': 0, 'backups': [], 'published': pair}
+        self.select('A/B/two.dds')
+        self.tab._ask_note = lambda: ''
+        with mock.patch.object(tl.texture_cache, 'dds_state', return_value='stale'), \
+                mock.patch.object(tl.texture_cache, 'publish', side_effect=publish_then_edit):
+            _n, ok = self.run_and_wait(self.tab.mark_ready)
+        self.assertFalse(ok)
+        self.assertNotIn('A/B/two.dds', readiness.load(self.root))
+        self.assertTrue(any('PNG змінився' in w for w in self.warnings))
+
+    def _dds_override_on_png_row(self):
+        src = self.root / 'incoming/two.dds'
+        make_dds(src)
+        src.write_bytes(src.read_bytes() + b'ARTIST')
+        self.tab.overrides['A/B/two.dds'] = src
+        self.tab.refresh()
+        self.assertTrue(self.wait_loaded())
+        self.select('A/B/two.dds')
+        return src
+
+    def test_save_dds_over_png_row_warns_and_can_cancel(self):
+        """I2b: DDS для рядка з PNG — попередження про пріоритет PNG; «Ні» — нічого не пишемо."""
+        src = self._dds_override_on_png_row()
+        before = (self.root / 'texture/dds/A/B/two.dds').read_bytes()
+        texts = []
+        self.tab._confirm = lambda title, text, details='': texts.append(text) or False
+        self.tab.save_overrides()
+        self.assertFalse(self.tab.busy())
+        self.assertEqual(len(texts), 1)
+        self.assertIn('PNG має пріоритет: цей DDS буде перезаписано під час публікації з PNG',
+                      texts[0])
+        self.assertEqual((self.root / 'texture/dds/A/B/two.dds').read_bytes(), before)
+        self.assertEqual(self.tab.overrides, {'A/B/two.dds': src})
+
+    def test_save_dds_over_png_row_confirmed_saves(self):
+        src = self._dds_override_on_png_row()
+        texts = []
+        self.tab._confirm = lambda title, text, details='': texts.append(text) or True
+        _n, ok = self.run_and_wait(self.tab.save_overrides)
+        self.assertTrue(ok)
+        self.assertTrue(any('PNG має пріоритет' in t for t in texts))
+        self.assertEqual((self.root / 'texture/dds/A/B/two.dds').read_bytes(), src.read_bytes())
+
+    def test_save_png_or_dds_without_png_has_no_priority_warning(self):
+        src = self.root / 'incoming/one.dds'
+        make_dds(src, w=16)
+        self.tab.overrides['A/one.dds'] = src
+        self.tab.refresh()
+        self.assertTrue(self.wait_loaded())
+        self.select('A/one.dds')
+        texts = []
+        self.tab._confirm = lambda title, text, details='': texts.append(text) or True
+        _n, ok = self.run_and_wait(self.tab.save_overrides)
+        self.assertTrue(ok)
+        self.assertFalse(any('PNG має пріоритет' in t for t in texts))
+
+    def test_texture_action_marks_window_busy_and_blocks_close(self):
+        """E1: фонова дія вкладки — прапорець вікна; закриття вікна відхиляється."""
+        import threading
+        from ui.build_tab import BuildTab
+        build = BuildTab(self.window)
+        self.window.set_build_tab(build)
+        gate = threading.Event()
+        seen = []
+        self.window.textureActionBusyChanged.connect(seen.append)
+
+        def slow_publish(root, rels, log=print):
+            gate.wait(10)
+            return {'updated': 0, 'unchanged': 0, 'backups': [], 'published': {}}
+        self.select('A/B/two.dds')
+        self.assertTrue(build.build_button.isEnabled())
+        done = []
+        self.tab.actionFinished.connect(lambda n, ok: done.append(ok))
+        with mock.patch.object(tl.texture_cache, 'publish', side_effect=slow_publish), \
+                mock.patch('ui.main_window.QMessageBox.information') as info:
+            self.tab.publish_dds()
+            self.assertTrue(self.window.texture_action_busy)
+            self.assertEqual(seen, [True])
+            self.assertTrue(build._other_busy())
+            self.assertFalse(build.build_button.isEnabled())
+            self.window.show()
+            self.assertFalse(self.window.close())
+            self.assertTrue(self.window.isVisible())
+            info.assert_called_once()
+            gate.set()
+            self.assertTrue(wait_until(lambda: bool(done), 15))
+        self.assertTrue(self.wait_loaded())
+        self.assertFalse(self.window.texture_action_busy)
+        self.assertEqual(seen, [True, False])
+        self.assertFalse(build._other_busy())
+        self.assertTrue(build.build_button.isEnabled())
 
     def test_buttons_use_live_overrides(self):
         self.select('A/one.dds')

@@ -263,6 +263,10 @@ class ReadyJobTests(unittest.TestCase):
             make_template(self.root, rel)
         make_png(self.root / 'texture/png/A/two.png')
 
+    def fake_published(self, rels):
+        return {'updated': 1, 'unchanged': 0, 'backups': [],
+                'published': {r: tl.disk_pair(self.root, r) for r in rels}}
+
     def test_publish_before_mark_when_not_current(self):
         calls = []
         with mock.patch.object(tl.texture_cache, 'dds_state',
@@ -270,7 +274,7 @@ class ReadyJobTests(unittest.TestCase):
                                'no-png' if rel == 'A/one.dds' else 'stale'), \
                 mock.patch.object(tl.texture_cache, 'publish',
                                   side_effect=lambda root, rels, log=print:
-                                  calls.append(list(rels)) or {'updated': 1, 'unchanged': 0}):
+                                  calls.append(list(rels)) or self.fake_published(rels)):
             res = tl.ready_job(self.root, ['A/one.dds', 'A/two.dds'], 'ок', 'tester', log=lambda *_: None)
         self.assertEqual(calls, [['A/two.dds']])
         self.assertEqual(res['marked'], 2)
@@ -291,6 +295,114 @@ class ReadyJobTests(unittest.TestCase):
                 mock.patch.object(tl.texture_cache, 'publish', side_effect=RuntimeError('boom')):
             with self.assertRaises(RuntimeError):
                 tl.ready_job(self.root, ['A/two.dds'], '', 'tester', log=lambda *_: None)
+        self.assertEqual(readiness.load(self.root), {})
+
+
+    def _real_publish(self):
+        """Справжній texture_cache.publish із підробленою конвертацією (DDS = f(PNG))."""
+        import hashlib, json
+        tc = tl.texture_cache
+
+        def fake_convert(root, png, relative, *, allow_resize=False):
+            key, kd = tc.cache_key(root, png, relative)
+            cache = Path(root) / 'workspace/texture-dds-cache'
+            cache.mkdir(parents=True, exist_ok=True)
+            out = cache / (key + '.dds')
+            out.write_bytes(b'DDS ' + b'\0' * 124 + hashlib.sha256(Path(png).read_bytes()).digest())
+            (cache / (key + '.json')).write_text(json.dumps({'key': kd, 'dds_sha256': tc.digest(out)}))
+            return out
+        return mock.patch.object(tc, 'convert', side_effect=fake_convert)
+
+    def test_png_changed_after_publish_is_refused(self):
+        """I1: PNG змінився між публікацією та позначкою — помилка, статус не змінюється."""
+        real = tl.texture_cache.publish
+        png = self.root / 'texture/png/A/two.png'
+
+        def publish_then_edit(*a, **k):
+            res = real(*a, **k)
+            make_png(png, w=16)
+            return res
+        with self._real_publish(), \
+                mock.patch.object(tl.texture_cache, 'publish', side_effect=publish_then_edit):
+            with self.assertRaises(RuntimeError) as ctx:
+                tl.ready_job(self.root, ['A/one.dds', 'A/two.dds'], '', 'tester', log=lambda *_: None)
+        self.assertIn('PNG змінився', str(ctx.exception))
+        self.assertEqual(readiness.load(self.root), {})
+
+    def test_ready_records_published_pair(self):
+        with self._real_publish():
+            res = tl.ready_job(self.root, ['A/two.dds'], '', 'tester', log=lambda *_: None)
+        rec = readiness.load(self.root)['A/two.dds']
+        self.assertEqual((rec.dds_sha256, rec.png_sha256), res['published']['published']['A/two.dds'])
+        self.assertTrue(readiness.is_ready(self.root, 'A/two.dds', readiness.load(self.root)))
+        self.assertEqual(tl.texture_cache.dds_state(self.root, 'A/two.dds'), 'current')
+
+    def test_current_row_png_changed_after_state_check_is_refused(self):
+        with self._real_publish():
+            tl.texture_cache.publish(self.root, ['A/two.dds'], log=lambda *_: None)
+        real_state = tl.texture_cache.dds_state
+
+        def state_then_edit(root, rel, records=None):
+            st = real_state(root, rel, records)
+            make_png(self.root / 'texture/png/A/two.png', w=32)
+            return st
+        with mock.patch.object(tl.texture_cache, 'dds_state', side_effect=state_then_edit), \
+                mock.patch.object(tl.texture_cache, 'publish') as pub:
+            with self.assertRaises(RuntimeError):
+                tl.ready_job(self.root, ['A/two.dds'], '', 'tester', log=lambda *_: None)
+        pub.assert_not_called()
+        self.assertEqual(readiness.load(self.root), {})
+
+    def test_ready_backs_up_artist_dds_replaced_by_png(self):
+        """I2: DDS від художника для рядка з PNG перед заміною потрапляє в workspace/backups."""
+        from core import intake as core_intake
+        art = self.root / 'incoming/two.dds'
+        art.parent.mkdir()
+        art.write_bytes(b'DDS ' + b'\0' * 124 + b'ARTIST')
+        core_intake.save_to_repo(self.root, 'A/two.dds', art)
+        with self._real_publish():
+            res = tl.ready_job(self.root, ['A/two.dds'], '', 'tester', log=lambda *_: None)
+        backups = res['published']['backups']
+        self.assertEqual(len(backups), 1)
+        # той самий <час>, що й бекап від save_to_repo, — тоді ім'я з суфіксом two_1.dds
+        self.assertTrue(Path(backups[0]).parent.as_posix().endswith('texture/dds/A'))
+        self.assertEqual(Path(backups[0]).read_bytes(), art.read_bytes())
+        self.assertIn('резервних копій DDS: 1', tl.backups_text(res['published']))
+
+    def test_unpublished_needed_rel_is_refused(self):
+        with mock.patch.object(tl.texture_cache, 'dds_state', return_value='stale'), \
+                mock.patch.object(tl.texture_cache, 'publish',
+                                  return_value={'updated': 0, 'unchanged': 0, 'backups': [],
+                                                'published': {}}):
+            with self.assertRaises(RuntimeError):
+                tl.ready_job(self.root, ['A/two.dds'], '', 'tester', log=lambda *_: None)
+        self.assertEqual(readiness.load(self.root), {})
+
+
+class TestedJobTests(unittest.TestCase):
+    setUp = ReadyJobTests.setUp
+
+    def test_tested_records_checked_pair(self):
+        with mock.patch.object(tl.texture_cache, 'dds_state', return_value='current'):
+            self.assertEqual(tl.tested_job(self.root, ['A/two.dds'], 'me'), 1)
+        rec = readiness.load(self.root)['A/two.dds']
+        self.assertEqual((rec.status, rec.by), ('tested', 'me'))
+        self.assertEqual((rec.dds_sha256, rec.png_sha256), tl.disk_pair(self.root, 'A/two.dds'))
+
+    def test_tested_refuses_stale_in_job(self):
+        with mock.patch.object(tl.texture_cache, 'dds_state', return_value='stale'):
+            with self.assertRaises(RuntimeError) as ctx:
+                tl.tested_job(self.root, ['A/one.dds', 'A/two.dds'], 'me')
+        self.assertIn('A/one.dds', str(ctx.exception))
+        self.assertEqual(readiness.load(self.root), {})
+
+    def test_tested_refuses_png_changed_after_check(self):
+        def state_then_edit(root, rel, records=None):
+            make_png(self.root / 'texture/png/A/two.png', w=64)
+            return 'current'
+        with mock.patch.object(tl.texture_cache, 'dds_state', side_effect=state_then_edit):
+            with self.assertRaises(RuntimeError):
+                tl.tested_job(self.root, ['A/two.dds'], 'me')
         self.assertEqual(readiness.load(self.root), {})
 
 
