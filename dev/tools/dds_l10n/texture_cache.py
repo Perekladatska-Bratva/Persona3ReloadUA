@@ -277,7 +277,7 @@ _FOURCC = {b'DXT1': 'BC1', b'DXT3': 'BC2', b'DXT5': 'BC3', b'ATI1': 'BC4', b'BC4
 
 def texture_info(root, png, relative):
     """{'width','height','format'} для рядка прогресу: розмір — з заголовка PNG, формат — з
-    наявного DDS у texture/dds (None, якщо невідомо). Без декодування зображень."""
+    наявного DDS у texture/dds або texture/originals (None, якщо невідомо). Без декодування."""
     info = {'width': None, 'height': None, 'format': None}
     try:
         with Path(png).open('rb') as f:
@@ -286,17 +286,20 @@ def texture_info(root, png, relative):
             info['width'], info['height'] = struct.unpack_from('>II', head, 16)
     except OSError:
         pass
-    try:
-        with (Path(root)/'texture/dds'/relative).open('rb') as f:
-            head = f.read(148)
+    for base in ('texture/dds', 'texture/originals'):
+        try:
+            with (Path(root)/base/relative).open('rb') as f:
+                head = f.read(148)
+        except OSError:
+            continue
         if len(head) >= 128 and head[:4] == b'DDS ':
             fourcc = struct.unpack_from('<4s', head, 84)[0]
             if fourcc == b'DX10' and len(head) >= 148:
                 info['format'] = _DXGI.get(struct.unpack_from('<I', head, 128)[0])
             else:
                 info['format'] = _FOURCC.get(fourcc)
-    except OSError:
-        pass
+        if info['format']:
+            break
     return info
 
 

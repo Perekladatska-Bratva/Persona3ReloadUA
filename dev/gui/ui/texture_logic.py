@@ -453,27 +453,127 @@ def _checked_pairs(root: Path, rels: Sequence[str], records) -> Tuple[Dict[str, 
     return pairs, other
 
 
-def ready_job(root, rels: Sequence[str], note: str, by: str,
-              log: Callable[[str], None] = print) -> dict:
-    """Позначка ready: спершу публікація DDS для рядків зі станом ∉ {current, no-png};
-    помилка публікації — виняток, статус не змінюється. Записуються саме опубліковані
-    (або перевірені) пари хешів DDS+PNG: якщо PNG/DDS змінилися після публікації чи
-    перевірки — виняток, жодної позначки."""
+@dataclass
+class ReadyPlan:
+    """План позначки ready: rels (унікальні, відсортовані), pairs — пари хешів рядків, що
+    не потребують публікації (перевірені до стану), need — rel для публікації DDS."""
+    rels: List[str]
+    pairs: Dict[str, tuple]
+    need: List[str]
+
+
+def ready_plan(root, rels: Sequence[str]) -> ReadyPlan:
     root = Path(root)
-    records = readiness.load(root)
-    pairs, need = _checked_pairs(root, rels, records)
-    published = None
-    if need:
-        log(f'Публікація DDS перед позначкою ready: {len(need)}')
-        published = texture_cache.publish(root, need, log=log)
-        done = published.get('published', {})
-        missing = [rel for rel in need if rel not in done]
+    names = sorted(set(rels))
+    pairs, need = _checked_pairs(root, names, readiness.load(root))
+    return ReadyPlan(names, pairs, need)
+
+
+def ready_mark(root, plan: ReadyPlan, note: str, by: str, published: Optional[dict]) -> dict:
+    """Позначка ready після публікації: записуються саме опубліковані (``published`` —
+    результат texture_cache.publish або подія publish-done) чи перевірені пари хешів.
+    Якщо PNG/DDS змінилися після публікації чи перевірки — виняток, жодної позначки."""
+    pairs = dict(plan.pairs)
+    if plan.need:
+        done = (published or {}).get('published') or {}
+        missing = [rel for rel in plan.need if rel not in done]
         if missing:
             raise RuntimeError('DDS не опубліковано (немає PNG?): ' + ', '.join(sorted(missing))
                                + '. Позначку не записано.')
-        pairs.update({rel: tuple(done[rel]) for rel in need})
-    count = readiness.mark(root, list(rels), 'ready', by=by, note=note, expected=pairs)
-    return {'marked': count, 'published': published, 'publish_needed': need}
+        pairs.update({rel: tuple(done[rel]) for rel in plan.need})
+    count = readiness.mark(root, list(plan.rels), 'ready', by=by, note=note, expected=pairs)
+    return {'marked': count, 'published': published, 'publish_needed': list(plan.need)}
+
+
+def ready_job(root, rels: Sequence[str], note: str, by: str,
+              log: Callable[[str], None] = print) -> dict:
+    """Позначка ready одним викликом (план → публікація в цьому процесі → позначка).
+    GUI публікує окремим процесом (скасовуваним) і викликає ready_plan/ready_mark."""
+    root = Path(root)
+    plan = ready_plan(root, rels)
+    published = None
+    if plan.need:
+        log(f'Публікація DDS перед позначкою ready: {len(plan.need)}')
+        published = texture_cache.publish(root, plan.need, log=log)
+    return ready_mark(root, plan, note, by, published)
+
+
+# --- прогрес публікації (події @@P3R publish-* від texture_cache.py publish) ----------------
+def elapsed_text(seconds: float) -> str:
+    s = max(0, int(seconds))
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    if h:
+        return f'{h} год {m:02d} хв'
+    if m:
+        return f'{m} хв {sec} с'
+    return f'{sec} с'
+
+
+def _int(value) -> Optional[int]:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+@dataclass
+class PublishProgress:
+    total: int = 0
+    index: int = 0
+    rel: str = ''
+    width: Optional[int] = None
+    height: Optional[int] = None
+    fmt: Optional[str] = None
+    result: Optional[dict] = None
+    error: Optional[str] = None
+
+    def feed(self, ev: Mapping) -> None:
+        kind = ev.get('event')
+        if kind == 'publish-start':
+            self.total = _int(ev.get('total')) or 0
+        elif kind == 'publish-item':
+            index, total = _int(ev.get('index')), _int(ev.get('total'))
+            if index is None or total is None:
+                return
+            self.index, self.total = index, total
+            self.rel = str(ev.get('rel') or '')
+            self.width, self.height = _int(ev.get('width')), _int(ev.get('height'))
+            fmt = ev.get('format')
+            self.fmt = str(fmt) if fmt else None
+        elif kind == 'publish-done':
+            result = ev.get('result')
+            self.result = result if isinstance(result, dict) else {}
+            self.index = self.total
+        elif kind == 'error':
+            self.error = str(ev.get('message') or 'невідома помилка')
+
+    def bar(self) -> Tuple[int, int]:
+        """(значення, максимум) для прогрес-бару: завершені конвертації з total."""
+        if self.total <= 0:
+            return 0, 0
+        if self.result is not None:
+            return self.total, self.total
+        return max(0, min(self.index - 1, self.total)), self.total
+
+    def text(self, elapsed: float) -> str:
+        if not self.index or self.result is not None:
+            return f'Публікація DDS: підготовка… · {elapsed_text(elapsed)}'
+        parts = [f'PNG → DDS {self.index}/{self.total}: {Path(self.rel).name}']
+        if self.width and self.height:
+            parts.append(f'{self.width}×{self.height}')
+        if self.fmt:
+            parts.append(self.fmt)
+        return ' '.join(parts) + f' · {elapsed_text(elapsed)}'
+
+
+PUBLISH_CANCELLED = 'Публікацію скасовано; статус не змінено.'
+
+
+def publish_failure(progress: PublishProgress, code: int) -> str:
+    """Текст помилки процесу публікації (подія error має пріоритет)."""
+    if progress.error:
+        return progress.error
+    if code == 0:
+        return 'процес публікації завершився без результату (немає події publish-done)'
+    return f'процес публікації завершився з кодом {code}'
 
 
 def tested_job(root, rels: Sequence[str], by: str) -> int:

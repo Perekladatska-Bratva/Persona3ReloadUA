@@ -1,15 +1,18 @@
 """Вкладка «Тест текстур»: фільтри й дерево тек, таблиця, прев'ю з деталями й діями,
 приймання файлів від художників, тестова збірка та встановлення в гру.
 
-Довгі операції (каталог, позначки, публікація DDS, збереження, декодування прев'ю)
-виконуються у фоні; паркування — лише через `MainWindow.run_parking`.
+Довгі операції (каталог, позначки, збереження, декодування прев'ю) виконуються у фоні;
+публікація DDS (і крок публікації в «Позначити ready…») — окремим процесом
+`texture_cache.py publish --json-events` через `Runner`: прогрес i/N, таймер, «Скасувати».
+Паркування — лише через `MainWindow.run_parking`.
 """
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence
 
-from PySide6.QtCore import QItemSelectionModel, QUrl, Qt, Signal
+from PySide6.QtCore import QItemSelectionModel, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileDialog, QGroupBox,
                                QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
@@ -18,7 +21,6 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileDialo
 
 from core import catalog, intake, jobs, parking, settings
 import readiness
-import texture_cache
 
 from . import texture_logic as tl
 from .intake_dialog import IntakeDialog
@@ -47,6 +49,7 @@ class TextureTab(QWidget):
         self.loading = False
         self._reload_again = False
         self._busy_action: Optional[str] = None
+        self._result_status: Optional[str] = None   # підсумок дії: не затирати «Каталог…»
         self._pending_select: Optional[set] = None
         self._restoring = False   # під час перезавантаження каталогу прев'ю не чіпаємо
         self.mod_dir: Optional[Path] = None
@@ -63,6 +66,19 @@ class TextureTab(QWidget):
         window.attach_runner(self.runner)
         self.runner.line.connect(self._on_build_line)
         self.runner.finished.connect(self._on_build_finished)
+        # Публікація DDS: обробники вкладки підключено ДО attach_runner, щоб після
+        # скасування під час закриття вікна вкладка звільнилась раніше, ніж вікно закриється.
+        self.publish_runner = Runner(self)
+        self.publish_runner.event.connect(self._on_publish_event)
+        self.publish_runner.finished.connect(self._on_publish_finished)
+        window.attach_runner(self.publish_runner)
+        self._publish: Optional[tl.PublishProgress] = None
+        self._publish_then: Optional[Callable[[dict], None]] = None
+        self._publish_cancelled = False
+        self._publish_started = 0.0
+        self._publish_timer = QTimer(self)
+        self._publish_timer.setInterval(1000)
+        self._publish_timer.timeout.connect(self._show_publish_progress)
         self.logLine.connect(window.append_log)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -233,6 +249,9 @@ class TextureTab(QWidget):
         self.result_button = QPushButton('Відкрити результат')
         self.result_button.clicked.connect(self.open_result)
         self.result_label = QLabel('')
+        self.cancel_button = QPushButton('Скасувати')
+        self.cancel_button.setToolTip('Зупинити публікацію DDS; поточний DDS і статус не зміняться')
+        self.cancel_button.clicked.connect(self.cancel_publish)
         h.addWidget(self.build_button)
         h.addWidget(self.allow_resize)
         h.addSpacing(12)
@@ -240,6 +259,7 @@ class TextureTab(QWidget):
         h.addWidget(self.remove_button)
         h.addWidget(self.result_button)
         h.addWidget(self.result_label, 1)
+        h.addWidget(self.cancel_button)
         return h
 
     # --- точки взаємодії (перевизначаються в тестах) -----------------------------------
@@ -274,6 +294,9 @@ class TextureTab(QWidget):
 
     def _open_path(self, path: Path) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def _publish_command(self, rels: Sequence[str]) -> List[str]:
+        return jobs.texture_publish_command(self.root, rels)
 
     # --- стан і кнопки --------------------------------------------------------------------
     def busy(self) -> bool:
@@ -317,6 +340,7 @@ class TextureTab(QWidget):
         self.install_button.setEnabled(en['install'])
         self.remove_button.setEnabled(en['remove_test'])
         self.result_button.setEnabled(en['open_result'])
+        self.cancel_button.setEnabled(self.publish_runner.is_running() and not self._publish_cancelled)
         for key, tip in tl.mark_tooltips(state).items():
             self.action_buttons[key].setToolTip(tip or self._default_tips[key])
         self.count_label.setText(tl.shown_text(self.proxy.rowCount(), self.model.rowCount(),
@@ -341,7 +365,8 @@ class TextureTab(QWidget):
             return
         self.loading = True
         self.loading_label.show()
-        self.window_.set_status_text(LOADING_TEXT)
+        if self._result_status is None:
+            self.window_.set_status_text(LOADING_TEXT)
         root, overrides = self.root, dict(self.overrides)
         run_in_background(lambda: catalog.build_catalog(root, overrides), self._on_catalog)
         self.update_buttons()
@@ -354,6 +379,7 @@ class TextureTab(QWidget):
             return
         self.loading_label.hide()
         if error is not None:
+            self._result_status = None
             self.window_.append_log(f'Не вдалося завантажити каталог текстур: {error}')
             self.window_.set_status_text('Не вдалося завантажити каталог текстур.')
             self.update_buttons()
@@ -374,7 +400,8 @@ class TextureTab(QWidget):
         finally:
             self._restoring = False
         self.window_.set_texture_count(len(rows))
-        self.window_.set_status_text(f'Каталог текстур: {len(rows)}.')
+        result, self._result_status = self._result_status, None
+        self.window_.set_status_text(result or f'Каталог текстур: {len(rows)}.')
         self._on_selection()
         self.catalogLoaded.emit()
 
@@ -468,6 +495,14 @@ class TextureTab(QWidget):
     def _run_action(self, name: str, fn: Callable[[], object],
                     on_ok: Optional[Callable[[object], Optional[str]]] = None,
                     error_text: Optional[str] = None) -> bool:
+        if not self._claim(name):
+            return False
+        run_in_background(fn, lambda value, error: self._finish(name, value, error, on_ok,
+                                                                 error_text))
+        return True
+
+    def _claim(self, name: str) -> bool:
+        """Займає вкладку й вікно (texture_action_busy) на всю дію; False — зайнято."""
         if self.busy():
             return False
         self._busy_action = name
@@ -475,26 +510,87 @@ class TextureTab(QWidget):
         self.window_.set_status_text(f'{name}…')
         self.window_.set_progress(0, 0)
         self.update_buttons()
-
-        def done(value, error) -> None:
-            self._busy_action = None
-            self._set_window_busy(False)
-            self.window_.set_progress(0)
-            if error is not None:
-                self.window_.append_log(f'{name}: помилка: {error}')
-                self.window_.set_status_text(f'{name}: помилка.')
-                self._warn(name, (error_text + '\n\n' if error_text else '') + str(error))
-            else:
-                msg = on_ok(value) if on_ok is not None else None
-                self.window_.set_status_text(msg or f'{name}: готово.')
-                if msg:
-                    self.window_.append_log(msg)
-            self.update_buttons()
-            self.refresh()
-            self.actionFinished.emit(name, error is None)
-
-        run_in_background(fn, done)
         return True
+
+    def _finish(self, name: str, value, error,
+                on_ok: Optional[Callable[[object], Optional[str]]] = None,
+                error_text: Optional[str] = None, *, cancelled: bool = False) -> None:
+        self._busy_action = None
+        self._set_window_busy(False)
+        self.window_.set_progress(0)
+        if cancelled:
+            status = tl.PUBLISH_CANCELLED
+            self.window_.append_log(f'{name}: {status}')
+        elif error is not None:
+            status = f'{name}: помилка.'
+            self.window_.append_log(f'{name}: помилка: {error}')
+        else:
+            msg = on_ok(value) if on_ok is not None else None
+            status = msg or f'{name}: готово.'
+            if msg:
+                self.window_.append_log(msg)
+        self.window_.set_status_text(status)
+        self._result_status = status   # лишається після перезавантаження каталогу
+        if error is not None and not cancelled:
+            self._warn(name, (error_text + '\n\n' if error_text else '') + str(error))
+        self.update_buttons()
+        self.refresh()
+        self.actionFinished.emit(name, error is None and not cancelled)
+
+    # --- публікація DDS окремим процесом ---------------------------------------------------
+    def _start_publish(self, rels: Sequence[str], then: Callable[[dict], None]) -> None:
+        """Вкладка вже зайнята (_claim). then(result) — після події publish-done і коду 0."""
+        self._publish = tl.PublishProgress(total=len(rels))
+        self._publish_then = then
+        self._publish_cancelled = False
+        self._publish_started = time.monotonic()
+        self._publish_timer.start()
+        self._show_publish_progress()
+        try:
+            self.publish_runner.start(self._publish_command(rels), self.root)
+        except (RuntimeError, ValueError, OSError) as e:
+            self._publish_timer.stop()
+            self._publish, self._publish_then = None, None
+            self._finish(self._busy_action or 'Публікація DDS', None, e,
+                         error_text='DDS не опубліковано; поточні файли й статус не змінено.')
+            return
+        self.update_buttons()
+
+    def _show_publish_progress(self) -> None:
+        if self._publish is None or self._publish_cancelled:
+            return
+        self.window_.set_status_text(self._publish.text(time.monotonic() - self._publish_started))
+        self.window_.set_progress(*self._publish.bar())
+
+    def _on_publish_event(self, ev: dict) -> None:
+        if self._publish is not None:
+            self._publish.feed(ev)
+            self._show_publish_progress()
+
+    def cancel_publish(self) -> None:
+        if not self.publish_runner.is_running() or self._publish_cancelled:
+            return
+        self._publish_cancelled = True
+        self.window_.set_status_text('Скасовую публікацію DDS…')
+        self.window_.append_log('Публікацію DDS скасовано користувачем; зупиняю процес.')
+        self.publish_runner.cancel()
+        self.update_buttons()
+
+    def _on_publish_finished(self, code: int) -> None:
+        self._publish_timer.stop()
+        progress, then = self._publish or tl.PublishProgress(), self._publish_then
+        # Закриття вікна скасовує Runner напряму (MainWindow.closeEvent) — теж «скасовано».
+        closing = bool(getattr(self.window_, 'close_pending', False))
+        cancelled = self._publish_cancelled or (closing and code != 0)
+        self._publish, self._publish_then, self._publish_cancelled = None, None, False
+        name = self._busy_action or 'Публікація DDS'
+        if cancelled:
+            self._finish(name, None, None, cancelled=True)
+        elif code == 0 and progress.result is not None and then is not None:
+            then(progress.result)
+        else:
+            self._finish(name, None, RuntimeError(tl.publish_failure(progress, code)),
+                         error_text='DDS не опубліковано; поточні файли й статус не змінено.')
 
     def _set_window_busy(self, busy: bool) -> None:
         setter = getattr(self.window_, 'set_texture_action_busy', None)
@@ -512,13 +608,18 @@ class TextureTab(QWidget):
             lambda n: f'Позначено tested: {n}.', error_text='Позначку tested не записано.')
 
     def mark_ready(self) -> None:
+        """План (фон) → публікація DDS окремим процесом (за потреби) → позначка (фон).
+        Записуються саме опубліковані/перевірені пари хешів (I1)."""
         rels = [r.rel for r in self.selected_rows()]
         if not rels:
             return
         note = self._ask_note()
         if note is None:
             return
-        root, log = self.root, self.logLine.emit
+        name, root = 'Позначка ready', self.root
+        error_text = 'Публікацію DDS або позначку не виконано; статус не змінено.'
+        if not self._claim(name):
+            return
 
         def ok(res) -> str:
             pub = res.get('published')
@@ -526,21 +627,43 @@ class TextureTab(QWidget):
                      + tl.backups_text(pub) + ')' if pub else '')
             return f'Позначено ready: {res["marked"]}{extra}.'
 
-        self._run_action(
-            'Позначка ready',
-            lambda: tl.ready_job(root, rels, note, readiness.current_user(root), log=log),
-            ok, error_text='Публікацію DDS або позначку не виконано; статус не змінено.')
+        def mark(plan, by, published) -> None:
+            if getattr(self.window_, 'close_pending', False):
+                self._finish(name, None, None, cancelled=True)   # вікно закривається
+                return
+            self.window_.set_status_text(f'{name}: запис позначки…')
+            self.window_.set_progress(0, 0)
+            run_in_background(lambda: tl.ready_mark(root, plan, note, by, published),
+                              lambda v, e: self._finish(name, v, e, ok, error_text))
+
+        def planned(value, error) -> None:
+            if error is not None:
+                self._finish(name, None, error, error_text=error_text)
+                return
+            plan, by = value
+            if not plan.need:
+                mark(plan, by, None)
+                return
+            if getattr(self.window_, 'close_pending', False):
+                self._finish(name, None, None, cancelled=True)
+                return
+            self.window_.append_log(f'Публікація DDS перед позначкою ready: {len(plan.need)}')
+            self._start_publish(plan.need, lambda res: mark(plan, by, res))
+
+        run_in_background(lambda: (tl.ready_plan(root, rels), readiness.current_user(root)),
+                          planned)
 
     def publish_dds(self) -> None:
         rels = [r.rel for r in self.selected_rows() if r.png is not None]
         if not rels:
             return
-        root, log = self.root, self.logLine.emit
-        self._run_action(
-            'Публікація DDS',
-            lambda: texture_cache.publish(root, rels, log=log),
-            lambda res: (f'DDS опубліковано: оновлено {res["updated"]}, без змін {res["unchanged"]}'
-                         + tl.backups_text(res) + '.'))
+        name = 'Публікація DDS'
+        if not self._claim(name):
+            return
+        self._start_publish(rels, lambda res: self._finish(
+            name, res, None,
+            lambda r: (f'DDS опубліковано: оновлено {r["updated"]}, без змін {r["unchanged"]}'
+                       + tl.backups_text(r) + '.')))
 
     def choose_override(self) -> None:
         sel = self.selected_rows()

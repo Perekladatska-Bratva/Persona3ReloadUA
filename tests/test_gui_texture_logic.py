@@ -379,6 +379,100 @@ class ReadyJobTests(unittest.TestCase):
         self.assertEqual(readiness.load(self.root), {})
 
 
+class ReadySplitTests(ReadyJobTests):
+    """План ready (що публікувати) і позначка після публікації окремим процесом."""
+
+    def test_plan_splits_current_and_needed(self):
+        with mock.patch.object(tl.texture_cache, 'dds_state',
+                               side_effect=lambda root, rel, rec=None:
+                               'no-png' if rel == 'A/one.dds' else 'stale'):
+            plan = tl.ready_plan(self.root, ['A/two.dds', 'A/one.dds', 'A/two.dds'])
+        self.assertEqual(plan.rels, ['A/one.dds', 'A/two.dds'])
+        self.assertEqual(plan.need, ['A/two.dds'])
+        self.assertEqual(plan.pairs, {'A/one.dds': tl.disk_pair(self.root, 'A/one.dds')})
+
+    def test_mark_after_publish_uses_published_pairs(self):
+        with self._real_publish():
+            with mock.patch.object(tl.texture_cache, 'dds_state', return_value='stale'):
+                plan = tl.ready_plan(self.root, ['A/two.dds'])
+            res = tl.texture_cache.publish(self.root, plan.need, log=lambda *_: None)
+        # як після JSON: пари — списки
+        published = dict(res, published={k: list(v) for k, v in res['published'].items()})
+        out = tl.ready_mark(self.root, plan, 'ок', 'tester', published)
+        self.assertEqual(out['marked'], 1)
+        rec = readiness.load(self.root)['A/two.dds']
+        self.assertEqual((rec.status, rec.note, rec.by), ('ready', 'ок', 'tester'))
+        self.assertEqual([rec.dds_sha256, rec.png_sha256], published['published']['A/two.dds'])
+
+    def test_mark_without_publication_when_nothing_needed(self):
+        with mock.patch.object(tl.texture_cache, 'dds_state', return_value='current'):
+            plan = tl.ready_plan(self.root, ['A/two.dds'])
+        self.assertEqual(plan.need, [])
+        self.assertEqual(tl.ready_mark(self.root, plan, '', 'tester', None)['marked'], 1)
+
+    def test_mark_race_png_changed_between_publish_and_mark(self):
+        with self._real_publish():
+            with mock.patch.object(tl.texture_cache, 'dds_state', return_value='stale'):
+                plan = tl.ready_plan(self.root, ['A/two.dds'])
+            res = tl.texture_cache.publish(self.root, plan.need, log=lambda *_: None)
+        make_png(self.root / 'texture/png/A/two.png', w=16)
+        with self.assertRaises(RuntimeError) as ctx:
+            tl.ready_mark(self.root, plan, '', 'tester', res)
+        self.assertIn('PNG змінився', str(ctx.exception))
+        self.assertEqual(readiness.load(self.root), {})
+
+    def test_mark_refuses_missing_publication(self):
+        with mock.patch.object(tl.texture_cache, 'dds_state', return_value='stale'):
+            plan = tl.ready_plan(self.root, ['A/two.dds'])
+        for published in (None, {'updated': 0, 'unchanged': 0, 'backups': [], 'published': {}}):
+            with self.assertRaises(RuntimeError):
+                tl.ready_mark(self.root, plan, '', 'tester', published)
+        self.assertEqual(readiness.load(self.root), {})
+
+
+class PublishProgressTests(unittest.TestCase):
+    def test_elapsed_text(self):
+        self.assertEqual(tl.elapsed_text(0), '0 с')
+        self.assertEqual(tl.elapsed_text(59.9), '59 с')
+        self.assertEqual(tl.elapsed_text(192), '3 хв 12 с')
+        self.assertEqual(tl.elapsed_text(3600 + 125), '1 год 02 хв')
+
+    def test_progress_from_events(self):
+        p = tl.PublishProgress(total=3)
+        self.assertEqual(p.bar(), (0, 3))
+        self.assertEqual(p.text(5), 'Публікація DDS: підготовка… · 5 с')
+        p.feed({'event': 'publish-start', 'total': 2})
+        p.feed({'event': 'publish-item', 'index': 1, 'total': 2, 'rel': 'Xrd777/UI/T_A.dds',
+                'width': 2048, 'height': 2048, 'format': 'BC7'})
+        self.assertEqual(p.bar(), (0, 2))
+        self.assertEqual(p.text(192), 'PNG → DDS 1/2: T_A.dds 2048×2048 BC7 · 3 хв 12 с')
+        p.feed({'event': 'publish-item', 'index': 2, 'total': 2, 'rel': 'X/T_B.dds',
+                'width': None, 'height': None, 'format': None})
+        self.assertEqual(p.bar(), (1, 2))
+        self.assertEqual(p.text(1), 'PNG → DDS 2/2: T_B.dds · 1 с')
+        p.feed({'event': 'publish-done', 'result': {'updated': 2}})
+        self.assertEqual(p.bar(), (2, 2))
+        self.assertEqual(p.result, {'updated': 2})
+        self.assertIsNone(p.error)
+
+    def test_error_and_unknown_events(self):
+        p = tl.PublishProgress()
+        self.assertEqual(p.bar(), (0, 0))
+        p.feed({'event': 'something-else'})
+        p.feed({'event': 'publish-item', 'index': 'x'})   # некоректні поля не ламають
+        p.feed({'event': 'error', 'message': 'BC7 впав'})
+        self.assertEqual(p.error, 'BC7 впав')
+        self.assertIsNone(p.result)
+
+    def test_failure_text(self):
+        p = tl.PublishProgress()
+        self.assertEqual(tl.publish_failure(p, 1), 'процес публікації завершився з кодом 1')
+        p.feed({'event': 'error', 'message': 'boom'})
+        self.assertEqual(tl.publish_failure(p, 1), 'boom')
+        q = tl.PublishProgress()
+        self.assertIn('без результату', tl.publish_failure(q, 0))
+
+
 class TestedJobTests(unittest.TestCase):
     setUp = ReadyJobTests.setUp
 

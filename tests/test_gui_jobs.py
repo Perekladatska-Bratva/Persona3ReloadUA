@@ -41,6 +41,12 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(c[-1], '--partial')
         self.assertNotIn('--convert-png', c)
 
+    def test_texture_publish_command(self):
+        root = Path('/repo')
+        cmd = jobs.texture_publish_command(root, ['A/b.dds', 'C/d.dds'])
+        self.assertEqual(cmd, [sys.executable, '-u', str(root / 'dev/tools/dds_l10n/texture_cache.py'),
+                               'publish', '--json-events', 'A/b.dds', 'C/d.dds'])
+
     def test_texture_test_command_job_file(self):
         png = self.root / 'a.png'
         png.write_bytes(b'x')

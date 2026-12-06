@@ -332,6 +332,15 @@ class CliTests(unittest.TestCase):
             self.assertEqual(len(res['backups']),1)
             self.assertTrue(any('PNG 1/1' in l for l in lines))
 
+    def test_texture_info_falls_back_to_originals(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);png,dds=self.fixture(root)
+            orig=root/'texture/originals'/self.REL;orig.parent.mkdir(parents=True)
+            orig.write_bytes(dds.read_bytes());dds.unlink()
+            self.assertEqual(m.texture_info(root,png,self.REL),{'width':64,'height':32,'format':'BC7'})
+            orig.unlink()
+            self.assertEqual(m.texture_info(root,png,self.REL)['format'],None)
+
     def test_publish_without_json_events_prints_no_events(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);self.fixture(root)

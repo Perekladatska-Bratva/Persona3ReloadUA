@@ -36,6 +36,12 @@ def full_build_command(root, *, partial: bool, convert_png: bool) -> List[str]:
     return cmd
 
 
+def texture_publish_command(root, rels) -> List[str]:
+    """Публікація DDS окремим процесом (події @@P3R publish-*; скасування — вбити процес)."""
+    return [sys.executable, '-u', str(Path(root) / 'dev/tools/dds_l10n/texture_cache.py'),
+            'publish', '--json-events', *[str(r) for r in rels]]
+
+
 def texture_test_command(root, settings: Dict[str, str], textures: Dict[str, Path],
                          allow_resize: bool):
     """Пише job-файл для dev/gui/backend.py. Ключі `textures` — шлях .dds

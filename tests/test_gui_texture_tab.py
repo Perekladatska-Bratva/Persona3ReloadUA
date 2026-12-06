@@ -14,7 +14,7 @@ QT = qt_available()
 
 if QT:
     from PySide6.QtCore import Qt  # noqa: E402
-    from PySide6.QtWidgets import QApplication  # noqa: E402
+    from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
     from ui.main_window import MainWindow  # noqa: E402
     from ui.texture_tab import TextureTab  # noqa: E402
     from ui import texture_logic as tl  # noqa: E402
@@ -23,6 +23,39 @@ if QT:
 
 _CLEAN_ENV = {k: v for k, v in os.environ.items()
               if k not in ('GAME_PAKS', 'RETOC', 'FONT_PAK', 'MODS_DIR')}
+
+
+FAKE_CLI = r"""
+import hashlib, json, sys, time
+from pathlib import Path
+mode, root, *rels = sys.argv[1:]
+root = Path(root)
+def ev(d): print('@@P3R ' + json.dumps(d, ensure_ascii=False), flush=True)
+def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+(root / 'fake-publish-calls.txt').open('a').write(' '.join(rels) + '\n')
+ev({'event': 'publish-start', 'total': len(rels)})
+pub = {}
+for i, rel in enumerate(rels, 1):
+    print(f'PNG {i}/{len(rels)}: {rel}', flush=True)
+    ev({'event': 'publish-item', 'index': i, 'total': len(rels), 'rel': rel,
+        'width': 2048, 'height': 2048, 'format': 'BC7'})
+    if mode == 'sleep':
+        time.sleep(60)
+    if mode == 'fail':
+        print('[PNG ERROR] BC7 впав', flush=True)
+        ev({'event': 'error', 'message': 'BC7 впав'})
+        sys.exit(1)
+    png = (root / 'texture/png' / rel).with_suffix('.png')
+    dds = root / 'texture/dds' / rel
+    if not dds.exists():
+        dds.parent.mkdir(parents=True, exist_ok=True)
+        dds.write_bytes(b'DDS fake ' + png.read_bytes())
+    pub[rel] = [sha(root / 'texture/dds' / rel), sha(png)]
+    if mode == 'edit':
+        png.write_bytes(png.read_bytes() + b'edited')
+ev({'event': 'publish-done', 'result': {'updated': len(rels), 'unchanged': 0,
+                                        'published': pub, 'backups': []}})
+"""
 
 
 def make_png(path, w=8, h=4, value=200):
@@ -94,6 +127,18 @@ class TextureTabTests(unittest.TestCase):
     def row(self, rel):
         return self.tab.model.row_at(self.tab.model.row_of(rel))
 
+    def fake_cli(self, mode):
+        """Підміняє `texture_cache.py publish` скриптом, що друкує події (і спить для 'sleep')."""
+        script = Path(self._tmp.name) / 'fake_publish.py'
+        script.write_text(FAKE_CLI, encoding='utf-8')
+        root = str(self.root)
+        self.tab._publish_command = lambda rels: [sys.executable, '-u', str(script), mode, root,
+                                                  *rels]
+
+    def fake_calls(self):
+        f = self.root / 'fake-publish-calls.txt'
+        return f.read_text().splitlines() if f.exists() else []
+
     # --- тести -----------------------------------------------------------------------------
     def test_model_shows_fixture_rows(self):
         self.assertIs(self.window.tabs.widget(0), self.tab)
@@ -152,35 +197,115 @@ class TextureTabTests(unittest.TestCase):
         calls = []
         real_mark = readiness.mark
 
-        def fake_publish(root, rels, log=print):
-            calls.append(('publish', list(rels)))
-            return {'updated': 1, 'unchanged': 0, 'backups': [],
-                    'published': {r: tl.disk_pair(root, r) for r in rels}}
-
         def spy_mark(*a, **kw):
-            calls.append(('mark', list(a[1])))
+            calls.append(('mark', list(a[1]), dict(kw['expected'])))
             return real_mark(*a, **kw)
 
+        self.fake_cli('ok')
         self.select('A/B/two.dds')
         self.tab._ask_note = lambda: 'перевірено'
         with mock.patch.object(tl.texture_cache, 'dds_state', return_value='stale'), \
-                mock.patch.object(tl.texture_cache, 'publish', side_effect=fake_publish), \
                 mock.patch.object(tl.readiness, 'mark', side_effect=spy_mark):
             _name, ok = self.run_and_wait(self.tab.mark_ready)
         self.assertTrue(ok)
-        self.assertEqual(calls, [('publish', ['A/B/two.dds']), ('mark', ['A/B/two.dds'])])
+        self.assertEqual(self.fake_calls(), ['A/B/two.dds'])
+        pair = tl.disk_pair(self.root, 'A/B/two.dds')
+        self.assertEqual(calls, [('mark', ['A/B/two.dds'], {'A/B/two.dds': pair})])
         rec = readiness.load(self.root)['A/B/two.dds']
         self.assertEqual((rec.status, rec.note), ('ready', 'перевірено'))
+        self.assertEqual((rec.dds_sha256, rec.png_sha256), pair)
+        self.assertFalse(self.window.texture_action_busy)
+
+    def test_ready_without_publication_does_not_start_process(self):
+        self.fake_cli('fail')
+        self.select('A/one.dds')                    # DDS без PNG: публікувати нічого
+        self.tab._ask_note = lambda: ''
+        _name, ok = self.run_and_wait(self.tab.mark_ready)
+        self.assertTrue(ok)
+        self.assertEqual(self.fake_calls(), [])
+        self.assertEqual(readiness.load(self.root)['A/one.dds'].status, 'ready')
 
     def test_publish_failure_keeps_status(self):
+        self.fake_cli('fail')
         self.select('A/B/two.dds')
         self.tab._ask_note = lambda: ''
-        with mock.patch.object(tl.texture_cache, 'dds_state', return_value='stale'), \
-                mock.patch.object(tl.texture_cache, 'publish', side_effect=RuntimeError('BC7 впав')):
+        before = (self.root / 'texture/dds/A/B/two.dds').read_bytes()
+        with mock.patch.object(tl.texture_cache, 'dds_state', return_value='stale'):
             _name, ok = self.run_and_wait(self.tab.mark_ready)
         self.assertFalse(ok)
         self.assertNotIn('A/B/two.dds', readiness.load(self.root))
+        self.assertEqual((self.root / 'texture/dds/A/B/two.dds').read_bytes(), before)
         self.assertTrue(any('BC7 впав' in w and 'статус не змінено' in w for w in self.warnings))
+        self.assertFalse(self.window.texture_action_busy)
+
+    def test_publish_dds_reports_result(self):
+        self.fake_cli('ok')
+        self.select('A/B/two.dds', 'C/three.dds')
+        _name, ok = self.run_and_wait(self.tab.publish_dds)
+        self.assertTrue(ok)
+        self.assertEqual(self.fake_calls(), ['A/B/two.dds C/three.dds'])
+        self.assertEqual(self.window.status_label.text(), 'DDS опубліковано: оновлено 2, без змін 0.')
+        self.assertEqual(self.window.progress.maximum(), 100)   # скинуто після завершення
+
+    def _start_slow_publish(self, action):
+        self.fake_cli('sleep')
+        self.select('A/B/two.dds')
+        done = []
+        self.tab.actionFinished.connect(lambda n, ok: done.append((n, ok)))
+        action()
+        self.assertTrue(wait_until(lambda: self.tab.publish_runner.is_running()
+                                   and 'PNG → DDS 1/1' in self.window.status_label.text(), 15))
+        return done
+
+    def test_publish_progress_timer_and_cancel(self):
+        before = (self.root / 'texture/dds/A/B/two.dds').read_bytes()
+        done = self._start_slow_publish(self.tab.publish_dds)
+        self.assertTrue(self.window.texture_action_busy)
+        self.assertTrue(self.tab.cancel_button.isEnabled())
+        self.assertFalse(self.tab.action_buttons['publish'].isEnabled())
+        self.assertFalse(self.tab.build_button.isEnabled())
+        self.assertTrue(self.tab.table.isEnabled())       # таблиця й фільтри доступні
+        self.assertTrue(self.tab.search.isEnabled())
+        self.assertEqual((self.window.progress.value(), self.window.progress.maximum()), (0, 1))
+        self.assertTrue(wait_until(lambda: self.window.status_label.text().endswith('· 1 с'), 5))
+        self.assertEqual(self.window.status_label.text(),
+                         'PNG → DDS 1/1: two.dds 2048×2048 BC7 · 1 с')
+        pid = int(self.tab.publish_runner._proc.processId())
+        self.tab.cancel_button.click()
+        self.assertFalse(self.tab.cancel_button.isEnabled())
+        self.assertTrue(wait_until(lambda: bool(done), 15))
+        self.assertEqual(done, [('Публікація DDS', False)])
+        self.assertEqual(self.window.status_label.text(), tl.PUBLISH_CANCELLED)
+        self.assertEqual(self.warnings, [])
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+        self.assertEqual((self.root / 'texture/dds/A/B/two.dds').read_bytes(), before)
+        self.assertFalse(self.window.texture_action_busy)
+        self.assertTrue(self.wait_loaded())
+        self.assertFalse(self.tab.cancel_button.isEnabled())
+
+    def test_ready_cancel_keeps_status(self):
+        self.tab._ask_note = lambda: ''
+        with mock.patch.object(tl.texture_cache, 'dds_state', return_value='stale'):
+            done = self._start_slow_publish(self.tab.mark_ready)
+            self.tab.cancel_publish()
+            self.assertTrue(wait_until(lambda: bool(done), 15))
+        self.assertEqual(done, [('Позначка ready', False)])
+        self.assertNotIn('A/B/two.dds', readiness.load(self.root))
+        self.assertEqual(self.window.status_label.text(), tl.PUBLISH_CANCELLED)
+
+    def test_close_during_publish_asks_cancels_and_closes(self):
+        self.window.show()
+        done = self._start_slow_publish(self.tab.publish_dds)
+        with mock.patch('ui.main_window.QMessageBox.question',
+                        return_value=QMessageBox.StandardButton.Yes) as ask, \
+                mock.patch('ui.main_window.QMessageBox.information') as info:
+            self.assertFalse(self.window.close())
+            ask.assert_called_once()
+            info.assert_not_called()
+            self.assertTrue(wait_until(lambda: bool(done) and not self.window.isVisible(), 15))
+        self.assertEqual(done, [('Публікація DDS', False)])
+        self.assertFalse(self.window.texture_action_busy)
 
     def test_ready_note_cancel_does_nothing(self):
         self.select('A/one.dds')
@@ -420,16 +545,10 @@ class TextureTabTests(unittest.TestCase):
 
     def test_mark_ready_refuses_png_changed_after_publish(self):
         """I1: PNG змінився між публікацією DDS і позначкою — помилка, статус не змінено."""
-        png = self.root / 'texture/png/A/B/two.png'
-
-        def publish_then_edit(root, rels, log=print):
-            pair = {r: tl.disk_pair(root, r) for r in rels}
-            make_png(png, value=3)
-            return {'updated': 1, 'unchanged': 0, 'backups': [], 'published': pair}
+        self.fake_cli('edit')
         self.select('A/B/two.dds')
         self.tab._ask_note = lambda: ''
-        with mock.patch.object(tl.texture_cache, 'dds_state', return_value='stale'), \
-                mock.patch.object(tl.texture_cache, 'publish', side_effect=publish_then_edit):
+        with mock.patch.object(tl.texture_cache, 'dds_state', return_value='stale'):
             _n, ok = self.run_and_wait(self.tab.mark_ready)
         self.assertFalse(ok)
         self.assertNotIn('A/B/two.dds', readiness.load(self.root))
@@ -482,7 +601,7 @@ class TextureTabTests(unittest.TestCase):
         self.assertFalse(any('PNG має пріоритет' in t for t in texts))
 
     def test_texture_action_marks_window_busy_and_blocks_close(self):
-        """E1: фонова дія вкладки — прапорець вікна; закриття вікна відхиляється."""
+        """E1: фонова дія вкладки (без процесу) — прапорець вікна; закриття відхиляється."""
         import threading
         from ui.build_tab import BuildTab
         build = BuildTab(self.window)
@@ -491,16 +610,16 @@ class TextureTabTests(unittest.TestCase):
         seen = []
         self.window.textureActionBusyChanged.connect(seen.append)
 
-        def slow_publish(root, rels, log=print):
+        def slow_tested(root, rels, by):
             gate.wait(10)
-            return {'updated': 0, 'unchanged': 0, 'backups': [], 'published': {}}
-        self.select('A/B/two.dds')
+            return 0
+        self.select('A/one.dds')
         self.assertTrue(build.build_button.isEnabled())
         done = []
         self.tab.actionFinished.connect(lambda n, ok: done.append(ok))
-        with mock.patch.object(tl.texture_cache, 'publish', side_effect=slow_publish), \
+        with mock.patch.object(tl, 'tested_job', side_effect=slow_tested), \
                 mock.patch('ui.main_window.QMessageBox.information') as info:
-            self.tab.publish_dds()
+            self.tab.mark_tested()
             self.assertTrue(self.window.texture_action_busy)
             self.assertEqual(seen, [True])
             self.assertTrue(build._other_busy())
@@ -516,6 +635,18 @@ class TextureTabTests(unittest.TestCase):
         self.assertEqual(seen, [True, False])
         self.assertFalse(build._other_busy())
         self.assertTrue(build.build_button.isEnabled())
+
+    def test_publish_process_marks_window_busy_for_build_tab(self):
+        from ui.build_tab import BuildTab
+        build = BuildTab(self.window)
+        self.window.set_build_tab(build)
+        done = self._start_slow_publish(self.tab.publish_dds)
+        self.assertTrue(build._other_busy())
+        self.assertFalse(build.build_button.isEnabled())
+        self.tab.cancel_publish()
+        self.assertTrue(wait_until(lambda: bool(done), 15))
+        self.assertTrue(self.wait_loaded())
+        self.assertFalse(build._other_busy())
 
     def test_buttons_use_live_overrides(self):
         self.select('A/one.dds')
