@@ -379,8 +379,10 @@ class ReadyJobTests(unittest.TestCase):
         self.assertEqual(readiness.load(self.root), {})
 
 
-class ReadySplitTests(ReadyJobTests):
+class ReadySplitTests(unittest.TestCase):
     """План ready (що публікувати) і позначка після публікації окремим процесом."""
+    setUp = ReadyJobTests.setUp
+    _real_publish = ReadyJobTests._real_publish
 
     def test_plan_splits_current_and_needed(self):
         with mock.patch.object(tl.texture_cache, 'dds_state',
