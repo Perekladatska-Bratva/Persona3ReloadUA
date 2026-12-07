@@ -1,4 +1,12 @@
 {
+  "Xrd777/Battle/Cutin/UI/T_Btl_CatinUI_00.dds": {
+    "at": "2026-12-06T11:51:56",
+    "by": "Temonchik01",
+    "dds_sha256": "d9e1d1921cedb874c042b5fa55f028e53de886c7ef388ae63edf116205e706d7",
+    "note": "",
+    "png_sha256": null,
+    "status": "ready"
+  },
   "Xrd777/Battle/UI/Sprite/T_UI_Battle_00_texture.dds": {
     "at": "2026-12-05",
     "by": "migrated",
@@ -53,6 +61,14 @@
     "dds_sha256": "819aab8eaeb8c09227430a54bf97be46ff0823551ccba30e8cb55ba06bf86c72",
     "note": "",
     "png_sha256": "6ea0d2111073cc7084c5004c8dbe98a39da216b5e27d2d3436ae32036d1ed98d",
+    "status": "ready"
+  },
+  "Xrd777/Battle/UI/Sprite/T_UI_Battle_Result_00_texture.dds": {
+    "at": "2026-12-06T12:09:04",
+    "by": "Temonchik01",
+    "dds_sha256": "8ccfe8466dd147625ee7bd2471120ca5b25d6a140d02fcdded5de264cb3d4110",
+    "note": "",
+    "png_sha256": "a7ba6eee7f86dcc41147b21c6d9af0993e491a44bc1fb782fc64ca0526260806",
     "status": "ready"
   },
   "Xrd777/UI/Title/T_UI_Title_00_texture.dds": {
