@@ -28,6 +28,16 @@ class RepositoryLayoutTests(unittest.TestCase):
         self.assertIn('~mods/', text)
         self.assertIn('pakchunk999-Ukrainian_P', text)
 
+    def test_approved_json_is_gone(self):
+        self.assertFalse((ROOT / 'texture/approved.json').exists())
+
+    def test_gui_has_no_tkinter(self):
+        for p in (ROOT / 'dev/gui').rglob('*.py'):
+            self.assertNotIn('tkinter', p.read_text(encoding='utf-8').lower(), msg=str(p))
+
+    def test_old_texture_catalog_is_gone(self):
+        self.assertFalse((ROOT / 'dev/gui/texture_catalog.py').exists())
+
 
 if __name__ == '__main__':
     unittest.main()
